@@ -382,7 +382,6 @@ import Testing
     // Undo takes a timeout away from the kept takes, but the model stays dropped; kept again, the phrase isn't sent to it.
     test.undo()
     #expect(test.dropped == ["bad"])
-    f.expired = false
     test.keep(); test.evaluate(retry: true)
     try await wait { !test.evaluating }
     #expect(f.attempts["bad"] == 3)
@@ -424,7 +423,7 @@ import Testing
     try await f.recordAndKeep()
     try await wait { !test.evaluating }
     // Phrase 2 and part of phrase 3 are in flight; Try again's request for bad on phrase 1 waits behind phrase 3's.
-    f.held = true; f.failing = []
+    f.slow = Set(["best", "twin", "diverse", "bad"].flatMap { model in phrases.map { "\(model) \($0.id)" } }); f.failing = []
     try await f.recordAndKeep(); try await f.recordAndKeep()
     try await wait { await f.app.openRouter.waitingCount == 2 && f.attempts.values.reduce(0, +) == 10 }
     test.evaluate(retry: true)
@@ -432,8 +431,8 @@ import Testing
     test.evaluate()
     try await wait { await f.app.openRouter.waitingCount == 3 }
     // A place at a time: requests let go together reach the model in any order.
-    for sent in 11...13 { f.passes += 1; try await wait { f.sent.count == sent } }
-    f.held = false
+    for sent in 11...13 { f.slow.remove(f.sent[sent - 7]); try await wait { f.sent.count == sent } }
+    f.slow = []
     try await wait { !test.evaluating }
     #expect(f.sent.last == "bad p1" && f.sent.suffix(3).filter { $0.hasSuffix("p3") }.count == 2)
 }

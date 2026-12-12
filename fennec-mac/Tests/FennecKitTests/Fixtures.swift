@@ -125,9 +125,8 @@ let benchmark = "openrouter:mai-transcribe-2"
     ]
     private(set) var voiceTest: VoiceTest!
     var attempts: [String: Int] = [:]
-    /// Requests wait while held, each of `passes` letting one go on; failing models throw.
+    /// Requests wait while held; failing models throw.
     var held = false
-    var passes = 0
     var failing: Set<String> = ["flaky"]
     /// Models whose requests can't reach OpenRouter (a network error, not a model failure).
     var offline: Set<String> = []
@@ -146,9 +145,10 @@ let benchmark = "openrouter:mai-transcribe-2"
         // A request can outlive its test: it finds the fixture gone and stops, and never holds it over a wait.
         app.inferenceOverride = { [weak self] model, audio, _ in
             guard let phrase = try self?.asked(model, audio) else { throw CancellationError() }
-            while self?.held == true, self?.passes == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            while self?.held == true { try await Task.sleep(for: .milliseconds(10)) }
             try self?.refuse(model)
             while self?.slow.contains("\(model.id) \(phrase.id)") == true { try await Task.sleep(for: .milliseconds(10)) }
+            guard self != nil else { throw CancellationError() }
             return Inference(text: Self.heard[model.id]![phrase.id]!, latency: ["best": 0.1, "twin": 0.2, "diverse": 0.3][model.id] ?? 0.5, cost: 0.001)
         }
     }
@@ -161,27 +161,26 @@ let benchmark = "openrouter:mai-transcribe-2"
         sent.append("\(model.id) \(phrase.id)")
         return phrase
     }
-    /// A held request let go takes its pass; a model that is offline, out of credit or failing throws.
+    /// A model that is offline, out of credit or failing throws.
     private func refuse(_ model: Model) throws {
-        if held { passes -= 1 }
         if offline.contains(model.id) { throw URLError(.notConnectedToInternet) }
         if noCredit.contains(model.id) { throw ProviderStatus(code: 402) }
         guard !failing.contains(model.id) else { throw FennecError("Provider unavailable") }
     }
     /// The models' deadline passes when `expired` is set, not by the clock: on a busy runner a second can pass before a
     /// model that answers at once is heard.
-    var expired = false
+    private var expired = false
     func deadlineByHand() {
         app.openRouter = OpenRouterLimit(sleep: { @MainActor [weak self] _ in while self?.expired == false { try await Task.sleep(for: .milliseconds(10)) } })
     }
     /// Keeps the next take and lets the deadline pass once the models that answer have: `answers` results in the set.
     func keepPastDeadline(answers: Int) async throws {
         func results() -> Int? { try? store.testResults(set: voiceTest.setID!).reduce(0) { $0 + $1.results.count } }
-        expired = false
         try await recordAndKeep()
         try await wait { results() == answers }
         expired = true
         try await wait { results() == answers + 1 }
+        expired = false
     }
     func recordAndKeep() async throws {
         voiceTest.record()

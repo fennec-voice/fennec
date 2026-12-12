@@ -121,7 +121,7 @@ public actor OpenRouterLimit {
             guard await wanted() else { await finish(.none, probe: probe); return nil }
             let began = Date(), result: Result<Inference, any Error>
             started = started ?? began
-            do { result = .success(try await Self.within(deadline.map { $0 - seconds }, of: deadline, sleep, work)) } catch { result = .failure(error) }
+            do { result = .success(try await within(deadline.map { $0 - seconds }, of: deadline, work)) } catch { result = .failure(error) }
             seconds += Date().timeIntervalSince(began)
             let error: (any Error)? = if case .failure(let error) = result { error } else { nil }
             let status = error as? ProviderStatus, refused = status?.inFlight == true || status?.code == 429
@@ -183,13 +183,12 @@ public actor OpenRouterLimit {
         while running < cap, !waiting.isEmpty { running += 1; waiting.removeFirst().go.resume(returning: false) }
     }
     /// `work`'s answer, or `TimedOut` (`total`) once `seconds` have passed; the request is cancelled then.
-    private static func within(_ seconds: Double?, of total: Double?, _ sleep: @escaping @Sendable (Double) async throws -> Void,
-                               _ work: @escaping @Sendable () async throws -> Inference) async throws -> Inference {
+    private nonisolated func within(_ seconds: Double?, of total: Double?, _ work: @escaping @Sendable () async throws -> Inference) async throws -> Inference {
         guard let seconds, let total else { return try await work() }
         guard seconds > 0 else { throw TimedOut(seconds: total) }
         return try await withThrowingTaskGroup(of: Inference?.self) { group in
             group.addTask { try await work() }
-            group.addTask { try await sleep(seconds); return nil }
+            group.addTask { [sleep] in try await sleep(seconds); return nil }
             defer { group.cancelAll() }
             guard let first = try await group.next(), let first else { throw TimedOut(seconds: total) }
             return first

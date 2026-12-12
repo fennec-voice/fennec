@@ -42,13 +42,12 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
         func with<T>(_ work: (State) -> T) -> T { lock.lock(); defer { lock.unlock() }; return work(self) }
     }
     nonisolated(unsafe) static var state = State()
-    /// Every test's server by its ID, which its sessions send: a request an earlier test left running lands in its own
-    /// server, not in the next test's.
-    private static let states = NSLock(), header = "X-Fake-Server"
-    nonisolated(unsafe) private static var byID: [String: State] = [:]
-    static func reset() -> State { let fresh = State(); states.withLock { byID[fresh.id] = fresh; state = fresh }; return fresh }
+    /// Each server's sessions send its ID: a request an earlier test left running fails, and never lands in the next
+    /// test's server.
+    private static let header = "X-Fake-Server"
+    static func reset() -> State { state = State(); return state }
     static var configuration: URLSessionConfiguration {
-        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FakeServer.self]; c.httpAdditionalHeaders = [header: states.withLock { state.id }]; return c
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FakeServer.self]; c.httpAdditionalHeaders = [header: state.id]; return c
     }
 
     override static func canInit(with request: URLRequest) -> Bool { true }
@@ -56,7 +55,8 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
     override func startLoading() {
         let url = request.url!, method = request.httpMethod ?? "GET", body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
-        let state = Self.states.withLock { request.value(forHTTPHeaderField: Self.header).flatMap { Self.byID[$0] } ?? Self.state }
+        let state = Self.state
+        guard request.value(forHTTPHeaderField: Self.header) == state.id else { client?.urlProtocol(self, didFailWithError: URLError(.cancelled)); return }
         let reply: (Int, Data, [String: String])? = state.with { s in
             s.requests.append("\(method) \(url.path)"); s.hosts.append("\(url.host() ?? ""):\(url.port ?? 0)")
             if s.offline { return nil }
