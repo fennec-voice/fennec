@@ -281,22 +281,29 @@ import Testing
 }
 
 @Test @MainActor func dictationRowsSayWhenWhatWasKeptAndTheAccuracy() {
+    // In a fixed calendar and time zone, whatever the Mac's.
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
     let now = ISO8601DateFormatter().date(from: "2026-11-13T15:00:00Z")!
-    #expect(Fennec.when("2026-11-13T09:20:00Z", now: now).hasPrefix("Today "))
-    #expect(Fennec.when("2026-11-12T09:20:00Z", now: now).hasPrefix("Yesterday "))
-    #expect(!Fennec.when("2026-10-01T09:20:00Z", now: now).contains("Today"))
-    #expect(dayHeading("2026-11-13T09:20:00Z", now: now) == "Today" && dayHeading("2026-11-12T09:20:00Z", now: now) == "Yesterday")
-    #expect(dayHeading("2026-11-10T09:20:00Z", now: now).contains("10") && !dayHeading("2026-11-10T09:20:00Z", now: now).contains("2026"))
-    #expect(dayHeading("2025-11-10T09:20:00Z", now: now).contains("2025"))
+    #expect(Fennec.when("2026-11-13T09:20:00Z", now: now, calendar: utc).hasPrefix("Today "))
+    #expect(Fennec.when("2026-11-12T09:20:00Z", now: now, calendar: utc).hasPrefix("Yesterday "))
+    #expect(!Fennec.when("2026-10-01T09:20:00Z", now: now, calendar: utc).contains("Today"))
+    #expect(dayHeading("2026-11-13T09:20:00Z", now: now, calendar: utc) == "Today" && dayHeading("2026-11-12T09:20:00Z", now: now, calendar: utc) == "Yesterday")
+    // Just before midnight in UTC is still the 10th there.
+    #expect(dayHeading("2026-11-10T23:50:00Z", now: now, calendar: utc).contains("10") && !dayHeading("2026-11-10T23:50:00Z", now: now, calendar: utc).contains("2026"))
+    #expect(dayHeading("2025-11-10T09:20:00Z", now: now, calendar: utc).contains("2025"))
     #expect(dictated(34_800) == "9 h 40 min" && dictated(720) == "12 min" && dictated(40) == "40 s")
     // Accuracy is 1 less the words wrong of the guess against the final text, as words you had to fix counts them.
     var take = Recording(id: "1", path: "", createdAt: "", microphone: "", targetName: "Mail", status: .approved, duration: 7, finalText: "Can we move it to Friday",
                          error: nil, outcome: "pasted", parentID: nil, guess: "Can we move it to fry up")
-    var score = Score()
-    score.add(reference: "Can we move it to Friday", hypothesis: "Can we move it to fry up", latency: 0)
-    #expect(take.accuracy == 1 - score.wer! && abs(take.accuracy! - 4.0 / 6) < 1e-9 && take.displayStatus == "Pasted")
+    // 2 of 6 words wrong: 66%, rounded down.
+    #expect(take.accuracy == 66 && take.displayStatus == "Pasted")
     take.guess = "Can we move it to Friday"
-    #expect(take.accuracy == 1)
+    #expect(take.accuracy == 100)
+    // From whole word counts: five words, four wrong, is 20%, never 19% from floating point.
+    let five = Recording(id: "3", path: "", createdAt: "", microphone: "", targetName: "Mail", status: .approved, duration: 3, finalText: "one two three four five",
+                         error: nil, outcome: "pasted", parentID: nil, guess: "one a b c d")
+    #expect(five.accuracy == 20)
     // More words wrong than the text has never reads below 0.
     take.guess = "Please send the whole report to everyone tomorrow and the day after"
     #expect(take.accuracy == 0)
@@ -341,4 +348,32 @@ import Testing
     #expect(figures.languages.map(\.code) == ["en", "bg"] && abs(figures.languages[0].share - 0.9) < 1e-9 && abs(figures.languages[1].share - 0.1) < 1e-9)
     try f.store.setLanguage(takes[0].id, Language.english)
     #expect(try f.store.dictationFigures().languages.map(\.code) == ["en"])
+    // Training speech is in the table, not in the band.
+    let speech = try f.store.beginRecording(microphone: Microphone(uid: "m", name: "Mic"), targetName: "Training speech", targetBundleID: Store.trainingSpeech)
+    try f.store.finishRecording(speech.id, info: WAVInfo(sampleRate: 16_000, frames: 5 * 16_000, peakDB: -6, rmsDB: -20, clipped: false))
+    try f.store.keepTrainingTake(speech.id, text: "The ferry leaves the harbour a little after seven.")
+    #expect(try f.store.dictationCount() == 5 && f.store.dictations(limit: 200).contains { $0.id == speech.id })
+    #expect(try f.store.dictationFigures().count == 4 && f.store.dictationFigures().seconds == 10)
+    // With no time recorded there are no shares to show, whatever the languages.
+    for take in takes { sql(f.root, "UPDATE recordings SET duration = 0 WHERE id = '\(take.id)'") }
+    try f.store.setLanguage(takes[0].id, "bg")
+    #expect(try f.store.dictationFigures().count == 4 && f.store.dictationFigures().languages.isEmpty)
+}
+
+@Test func savingADictationWritesItsChangesTogetherAndNeverOverANewerText() throws {
+    let f = try DataFixture(); defer { f.cleanup() }
+    let take = try f.dictation([("A", "Send it now")], final: "Send it now")
+    // Only the use changed: no new final.
+    try f.store.saveDictation(take.id, from: "Send it now", text: nil, use: .leftOut)
+    let finals = { sql(f.root, "SELECT COUNT(*) FROM finals WHERE recording_id = '\(take.id)'") }
+    #expect(try f.recording(take.id).use == .leftOut && finals() == ["1"])
+    // A newer text arrived (a fix from a Fennec server) since the sheet opened: neither the old edit nor the use is written.
+    try f.store.editFinal(recordingID: take.id, text: "Send it tomorrow")
+    #expect(throws: FennecError.self) { try f.store.saveDictation(take.id, from: "Send it now", text: "Send it later", use: .training) }
+    #expect(try f.recording(take.id).finalText == "Send it tomorrow" && f.recording(take.id).use == .leftOut && finals() == ["2"])
+    // An empty text fails, and the use with it.
+    #expect(throws: FennecError.self) { try f.store.saveDictation(take.id, from: "Send it tomorrow", text: " ", use: .training) }
+    #expect(try f.recording(take.id).use == .leftOut)
+    try f.store.saveDictation(take.id, from: "Send it tomorrow", text: "Send it on Friday", use: .training)
+    #expect(try f.recording(take.id).finalText == "Send it on Friday" && f.recording(take.id).use == .training)
 }

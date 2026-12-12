@@ -60,13 +60,14 @@ public struct Recording: Identifiable, Sendable {
         default: "Not reviewed yet. The recording is kept."
         }
     }
-    /// How much of the final text Fennec's guess had right: 1 less its words wrong against it, as words you had to fix
-    /// counts them (spec › Scoring), never below 0; nil with no guess to compare.
-    public var accuracy: Double? {
+    /// How much of the final text Fennec's guess had right, in whole percent rounded down: 100 less its words wrong
+    /// against it, as words you had to fix counts them (spec › Scoring), never below 0; nil with no guess to compare.
+    public var accuracy: Int? {
         guard isApproved, !isTrainingSpeech, let guess, let finalText else { return nil }
         var score = Score()
         score.add(reference: finalText, hypothesis: guess, latency: 0)
-        return max(0, 1 - (score.wer ?? 0))
+        guard score.words > 0 else { return nil }
+        return max(0, score.words - score.errors) * 100 / score.words
     }
 }
 

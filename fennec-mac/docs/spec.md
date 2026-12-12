@@ -540,8 +540,9 @@ table; a dictation is edited in a sheet.
   dictated** ("9 h 40 min") and **Dictations** (the count), then each
   language's share of the time dictated ("English 88%", "Bulgarian 12%")
   over one bar split by share. The figures cover every dictation, whatever
-  is searched, filtered or loaded. With one language the shares and the
-  table's Language column are not shown.
+  is searched, filtered or loaded; training speech is in the table but not
+  in the band. With one language, or no time recorded, the shares are not
+  shown; with one language neither is the table's Language column.
 - **Table:** rows grouped by day under "Today", "Yesterday", then the date,
   newest first. Each row: a checkbox (ticked For training, unticked Left out;
   a click sets the use as ⌘L does), the time, the app it went to, the
@@ -581,8 +582,12 @@ table; a dictation is edited in a sheet.
   text and its words wrong, then **What you changed**: the marked words
   looked at and the readings picked. Its footer has the **For training**
   checkbox on the left, and **Cancel** Esc and **Save** ⌘↩ (primary) on
-  the right. Save keeps the text as a new final (the earlier text is kept)
-  and the use, and closes the sheet. A recovered, failed or cancelled
+  the right. Save writes only what the person changed, together or not at
+  all: the text as a new final (the earlier text is kept) and the use, and
+  closes the sheet. A text or use that changes underneath (a fix from a
+  Fennec server) shows in the sheet unless the person already changed it;
+  an edit is never saved over a newer text they haven't seen, and Save says
+  so instead. A recovered, failed or cancelled
   recording offers **Run the models and review**, which reviews it in the
   panel, where approving copies the text. Training speech shows the
   sentence, with no guess and no models.
@@ -609,8 +614,8 @@ The thresholds are constants in code. The question shows at the top of the
 dictation's sheet, with how many are left; while "Is this what you said?"
 waits, the text reads only, and **Edit the text** ⌘E makes it editable,
 with Cancel going back to the question and Save answering it. Answering
-opens the next question in the same sheet; Later leaves this one for the
-next; with none left the sheet closes. A flagged dictation is held out
+opens the next question in the same sheet; Later leaves this one, still
+to check, for the next; with none left the sheet closes. A flagged dictation is held out
 of training and scoring until answered, and the speaker's text is never
 replaced unless they choose to. Every shortcut that changes training data
 needs ⌘. The table's use shortcut (⌘L) and To check's (⌘↩ on a question)
@@ -2176,7 +2181,7 @@ keys or displays they name.
 - [ ] To check flags only dictations the models agree are different from the text, recovered recordings and failed ones; flagged ones are held out of training and scoring until answered; the text changes only when the speaker edits it.
 - [ ] Editing a final text in Dictations adds a final that becomes the reference; earlier finals are kept.
 - [ ] Cancelled dictations appear in Dictations but are never scored.
-- [ ] Dictations' band shows the time dictated, the count and, with more than one language, each one's share, over every dictation whatever is searched or filtered; with one language neither the shares nor the Language column show.
+- [ ] Dictations' band shows the time dictated, the count and, with more than one language, each one's share, over every dictation but training speech whatever is searched or filtered; with one language neither the shares nor the Language column show, and with no time recorded no shares show.
 - [ ] Dictations loads 200 rows at a time, by itself up to 600, then with Load more; search and the filters find dictations not yet loaded, and with thousands of dictations the table opens and scrolls without a wait.
 - [ ] A row's accuracy is 100% less the words wrong of Fennec's guess against the final text, "—" with no guess; its checkbox sets the use; ↩, a double-click or ⌘E opens its sheet, whose ‹ › follow the table's order and filter, and Save ⌘↩ keeps the text and the use.
 - [ ] VoiceOver reads a row's checkbox as For training (or For training later), a To check row as to check, and the accuracy as a percentage; the table is usable with the keyboard alone.

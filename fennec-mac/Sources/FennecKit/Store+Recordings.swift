@@ -64,15 +64,15 @@ extension Store {
         let (clause, values) = Self.dictations(filter, search)
         return try query("SELECT COUNT(*) FROM recordings r WHERE \(clause)", values) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
     }
-    /// Dictations' band: every dictation's count and time, and each language's share of that time, the largest first.
+    /// Dictations' band: every dictation's count and time, and each language's share of that time, the largest first;
+    /// training speech isn't a dictation, and with no time there are no shares.
     public func dictationFigures() throws -> DictationFigures {
         let rows = try query("""
-            SELECT r.language, COUNT(*), SUM(r.duration) FROM recordings r WHERE \(Self.dictations(.all, "").clause)
+            SELECT r.language, COUNT(*), SUM(r.duration) FROM recordings r WHERE \(Self.dictations(.all, "").clause) AND r.target_bundle_id != ?
             GROUP BY r.language ORDER BY SUM(r.duration) DESC, r.language
-            """) { (Self.string($0, 0), Int(sqlite3_column_int64($0, 1)), sqlite3_column_double($0, 2)) }
+            """, [.text(Self.trainingSpeech)]) { (Self.string($0, 0), Int(sqlite3_column_int64($0, 1)), sqlite3_column_double($0, 2)) }
         let count = rows.reduce(0) { $0 + $1.1 }, seconds = rows.reduce(0) { $0 + $1.2 }
-        return DictationFigures(count: count, seconds: seconds,
-                                languages: rows.map { ($0.0, seconds > 0 ? $0.2 / seconds : Double($0.1) / Double(max(1, count))) })
+        return DictationFigures(count: count, seconds: seconds, languages: seconds > 0 ? rows.map { ($0.0, $0.2 / seconds) } : [])
     }
     /// What Dictations lists, as `recordings()` does, narrowed by `filter` and `search`.
     private static func dictations(_ filter: DictationFilter, _ search: String) -> (clause: String, values: [Value]) {
@@ -194,14 +194,26 @@ extension Store {
 
     // Editing in Dictations adds a final like the newest one (its marks too) with the new text; earlier finals are kept.
     // The speaker's own text answers "Is this what you said?".
-    public func editFinal(recordingID: String, text: String) throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FennecError("The final text can’t be empty.") }
+    public func editFinal(recordingID: String, text: String) throws { try transaction { try addFinal(recordingID, text) } }
+    /// Dictations' Save, in one transaction: the text edited from `base`, the text it opened with, and the use, each
+    /// only when given. A text that changed since `base` (a fix from a Fennec server) is never written over.
+    public func saveDictation(_ id: String, from base: String, text: String?, use: Use?) throws {
         try transaction {
-            try run("INSERT INTO finals (recording_id, text, consolidation_id, outcome, created_at, edits) "
-                    + Self.newestFinal("recording_id, ?, consolidation_id, outcome, ?, edits"), [.text(text), .text(now()), .text(recordingID)])
-            guard sqlite3_changes(db) == 1 else { throw FennecError("Only a dictation with final text can be edited.") }
-            try run("UPDATE recordings SET to_check = NULL WHERE id = ? AND to_check = 'rewrote'", [.text(recordingID)])
+            if let text {
+                guard try query(Self.newestFinal("text"), [.text(id)], row: { Self.string($0, 0) }).first == base else {
+                    throw FennecError("This text changed while you were editing it. Cancel to see the newer text, then edit again.")
+                }
+                try addFinal(id, text)
+            }
+            if let use { try run("UPDATE recordings SET use = ? WHERE id = ? AND \(Self.notTestTake)", [.text(use.rawValue), .text(id)]) }
         }
+    }
+    private func addFinal(_ recordingID: String, _ text: String) throws {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FennecError("The final text can’t be empty.") }
+        try run("INSERT INTO finals (recording_id, text, consolidation_id, outcome, created_at, edits) "
+                + Self.newestFinal("recording_id, ?, consolidation_id, outcome, ?, edits"), [.text(text), .text(now()), .text(recordingID)])
+        guard sqlite3_changes(db) == 1 else { throw FennecError("Only a dictation with final text can be edited.") }
+        try run("UPDATE recordings SET to_check = NULL WHERE id = ? AND to_check = 'rewrote'", [.text(recordingID)])
     }
 
     /// The marked words of the newest final and what the speaker did with each. A final from before Design 2.0 holds
