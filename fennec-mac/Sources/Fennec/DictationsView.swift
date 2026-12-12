@@ -519,7 +519,7 @@ struct DictationSheet: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Group {
                 if editing {
-                    TextEditor(text: Binding(get: { text }, set: edit)).scrollContentBackground(.hidden).focused($typing).accessibilityLabel("What you said")
+                    TextEditor(text: Binding(get: { text }, set: { edit($0) })).scrollContentBackground(.hidden).focused($typing).accessibilityLabel("What you said")
                 } else {
                     ScrollView { Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 5) }
                 }
