@@ -9,10 +9,8 @@ struct LibraryView: View {
     /// Fennec server's connection and session, for Training and Fennec Service.
     var train: Train?
     @State var section = Section.home
-    @State var filter = DictationsView.Filter.all
+    @State var filter = DictationFilter.all
     @State var selection = Set<String>()
-    /// The gallery's Edit the text.
-    var editing = false
     /// The gallery's Home, Models or Settings, in a given state.
     var detail: AnyView?
     /// The group of Settings another screen asked for: "Keys".
@@ -39,7 +37,7 @@ struct LibraryView: View {
                 if let detail { detail } else {
                     switch section {
                     case .home: HomeView(dictation: dictation, open: open)
-                    case .dictations: DictationsView(dictation: dictation, filter: $filter, selection: $selection, editing: editing)
+                    case .dictations: DictationsView(dictation: dictation, filter: $filter, selection: $selection)
                     case .models: ModelsView(dictation: dictation, models: dictation.models)
                     case .tuning: TuningView(dictation: dictation, newTune: $newTune)
                     case .training: if let train { TrainingView(dictation: dictation, train: train, models: dictation.models, open: open) }

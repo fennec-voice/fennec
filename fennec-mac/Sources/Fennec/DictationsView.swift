@@ -3,85 +3,118 @@ import Combine
 import FennecKit
 import SwiftUI
 
-/// Dictations (spec › Dictations): everything said, a list and its detail side by side, and To check's questions one at
-/// a time. Keys that change training data need ⌘ and never fire while a text field has the focus, except the editor's
-/// own Save ⌘↩ and Cancel Esc.
+/// Dictations (spec › Dictations): everything said, as the band's figures over one table grouped by day, loaded 200 at a
+/// time; one dictation is edited in a sheet. Keys that change training data need ⌘ and never fire while a text field
+/// has the focus, except the editor's own Save ⌘↩ and Cancel Esc.
 struct DictationsView: View {
     @ObservedObject var dictation: Dictation
-    @Binding var filter: Filter
-    enum Filter: Hashable { case all, check, leftOut }
+    @Binding var filter: DictationFilter
     @Binding var selection: Set<String>
-    /// Opens the selected dictation's text in the editor (the gallery).
-    var editing = false
+    /// The dictation open in the sheet.
+    @State private var open: String?
     @State private var search = ""
+    @State private var rows: [Recording] = []
+    /// How many dictations the filter and search match, loaded or not.
+    @State private var total = 0
+    @State private var figures = DictationFigures()
+    @State private var leftOut = 0
+    @State private var toCheck = 0
     @State var deleting: Set<String>?
     @State private var error: String?
-    @FocusState private var focus: Field?
-    enum Field: Hashable { case search, editor }
+    @State private var playing: AVAudioPlayer?
+    @FocusState private var searching: Bool
+    /// Rows load this many at a time, by themselves up to `automatic`, then with Load more.
+    static let batch = 200, automatic = 600
+    private let tick = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
-    private var all: [Recording] { dictation.history }
-    private var flagged: [Recording] { all.filter { $0.toCheck != nil } }
-    private var rows: [Recording] {
-        all.filter { take in
-            switch filter {
-            case .all: true
-            case .check: take.toCheck != nil
-            case .leftOut: take.use == .leftOut
-            }
-        }.filter { search.isEmpty || ($0.finalText ?? "").localizedCaseInsensitiveContains(search) || $0.targetName.localizedCaseInsensitiveContains(search) }
-    }
-    private var selected: [Recording] { all.filter { selection.contains($0.id) } }
-    /// A text field has the focus: the list's use and To check keys stay off.
-    private var typing: Bool { focus != nil }
+    private var selected: [Recording] { rows.filter { selection.contains($0.id) } }
+    private var languages: Bool { figures.languages.count > 1 }
 
     var body: some View {
-        HStack(spacing: 0) {
-            list.frame(width: 300)
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.horizontal, Spacing.xl).padding(.top, Spacing.l).padding(.bottom, Spacing.m)
+            if figures.count > 0 { DictationsBand(figures: figures).padding(.horizontal, Spacing.xl).padding(.bottom, Spacing.m) }
+            if rows.isEmpty { empty } else { columns; table }
             Divider()
-            Group {
-                if selected.count > 1 { several }
-                else if let take = selected.first {
-                    DictationDetail(take: take, dictation: dictation, left: flagged.count, focus: $focus, typing: typing,
-                                    answered: { next(after: take) }, later: { next(after: take, answered: false) }, delete: { deleting = [take.id] }, failed: { error = $0 }, draft: editing ? take.finalText : nil)
-                        .id(take.id)
-                } else {
-                    Text("No dictation selected").font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            footer.padding(.horizontal, Spacing.xl).frame(minHeight: 40)
         }
         .background { shortcuts }
-        .onAppear(perform: selectFirst)
-        .onChange(of: filter) { _, _ in selection = []; selectFirst() }
+        .onReceive(dictation.$history) { _ in load() }
+        .onChange(of: filter) { _, _ in selection = []; load(Self.batch) }
+        .onChange(of: search) { _, _ in load(Self.batch) }
+        .onChange(of: selection) { _, _ in stop() }
+        .onChange(of: open) { _, _ in stop() }
+        .onReceive(tick) { _ in if playing?.isPlaying == false { playing = nil } }
+        .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
+            if let take = dictation.history.first(where: { $0.id == open }) {
+                DictationSheet(take: take, dictation: dictation, left: toCheck, position: position(take.id), step: step,
+                               answered: { next(after: take) }, later: { next(after: take, answered: false) }, close: { open = nil }, failed: { error = $0 })
+                    .id(take.id)
+            }
+        }
         .sheet(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             DeleteSheet(count: deleting?.count ?? 0, delete: deleteConfirmed, cancel: { deleting = nil })
         }
         .errorAlert($error)
     }
 
-    // MARK: List
+    // MARK: Header, table, footer
 
-    private var list: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: Spacing.m) {
-                TextField("Search dictations", text: $search).textFieldStyle(.roundedBorder).focused($focus, equals: .search)
-                    .onExitCommand { search = ""; focus = nil }
-                Picker("Show", selection: $filter) {
-                    Text("All").tag(Filter.all)
-                    Text(flagged.isEmpty ? "To check" : "To check \(flagged.count)").tag(Filter.check)
-                    Text("Left out").tag(Filter.leftOut)
-                }.pickerStyle(.segmented).labelsHidden()
-            }.padding(Spacing.m)
-            if rows.isEmpty { empty } else {
-                List(rows, selection: $selection) { take in DictationRow(take: take).tag(take.id) }
-                    .listStyle(.inset).accessibilityLabel("Dictations")
+    private var header: some View {
+        HStack(spacing: Spacing.m) {
+            Text("Dictations").font(.windowTitle).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Picker("Show", selection: $filter) {
+                Text("All").tag(DictationFilter.all)
+                Text(toCheck == 0 ? "To check" : "To check \(toCheck)").tag(DictationFilter.check)
+                Text("Left out").tag(DictationFilter.leftOut)
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            TextField("Search dictations", text: $search).textFieldStyle(.roundedBorder).frame(width: 200).focused($searching)
+                .onExitCommand { search = ""; searching = false }
+        }
+    }
+    /// A day's heading and its dictations, newest first.
+    private struct Day: Identifiable { let id: String; var takes: [Recording] }
+    private var days: [Day] {
+        rows.reduce(into: [Day]()) { days, take in
+            let title = dayHeading(take.createdAt)
+            if days.last?.id == title { days[days.count - 1].takes.append(take) } else { days.append(Day(id: title, takes: [take])) }
+        }
+    }
+    /// The columns' headings, over the rows.
+    private var columns: some View {
+        DictationColumns(languages: languages, time: Text("Time"), app: Text("App"), language: Text("Language"), text: Text("Text"), accuracy: Text("Accuracy")) { Color.clear.frame(height: 1) }
+            .font(.meta).foregroundStyle(Palette.secondaryLabel).padding(.horizontal, Spacing.xl).padding(.bottom, Spacing.xs).accessibilityHidden(true)
+    }
+    /// The rows under each day's heading, then, past what loads by itself, how many are shown and Load more.
+    private var table: some View {
+        List(selection: $selection) {
+            ForEach(days) { day in
+                Text(day.id).font(.meta.weight(.semibold)).foregroundStyle(Palette.secondaryLabel).accessibilityAddTraits(.isHeader)
+                ForEach(day.takes) { take in
+                    DictationRow(take: take, languages: languages) { setUse([take.id], $0) }.tag(take.id)
+                        .onAppear { if take.id == rows.last?.id, rows.count < Self.automatic, rows.count < total { more() } }
+                }
             }
-            Divider()
-            footer.padding(.horizontal, Spacing.m).padding(.vertical, Spacing.s)
+            if rows.count >= Self.automatic, rows.count < total {
+                HStack(spacing: Spacing.m) {
+                    Text("\(rows.count.formatted()) of \(total.formatted()) shown").foregroundStyle(Palette.secondaryLabel).monospacedDigit()
+                    Button("Load more", action: more).buttonStyle(FennecButtonStyle())
+                }.frame(maxWidth: .infinity).padding(.vertical, Spacing.xs)
+            }
+        }
+        .listStyle(.inset).padding(.horizontal, Spacing.s).accessibilityLabel("Dictations")
+        .contextMenu(forSelectionType: String.self) { ids in
+            if ids.count == 1, let id = ids.first { Button("Edit…") { open = id } }
+            Button(ids.allSatisfy { id in rows.first { $0.id == id }?.use == .leftOut } ? "Put Back for Training" : "Leave Out") { toggleLeftOut(ids) }
+            Button("Delete…") { deleting = ids }.disabled(!canDelete)
+        } primaryAction: { ids in
+            if ids.count == 1 { open = ids.first }
         }
     }
     @ViewBuilder private var empty: some View {
         VStack(spacing: Spacing.m) {
-            if all.isEmpty {
+            if figures.count == 0 {
                 RubyPortrait(seated: true, state: .waiting).frame(width: 72, height: 72).accessibilityHidden(true)
                 Text("Nothing dictated yet").font(.system(size: 15))
             } else if !search.isEmpty {
@@ -91,25 +124,18 @@ struct DictationsView: View {
             }
         }.padding(Spacing.xl).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    @ViewBuilder private var footer: some View {
-        let left = all.count { $0.use == .leftOut }
-        HStack(spacing: Spacing.xs) {
-            if all.isEmpty { Text("No dictations yet") } else {
-                Text("\(all.count) dictation\(all.count == 1 ? "" : "s")")
-                if left > 0 { Text("·"); Button("\(left) left out") { filter = .leftOut }.buttonStyle(.fennecLink).accessibilityAddTraits(filter == .leftOut ? .isSelected : []) }
+    /// The left-out link; the player's Stop while Space plays; with several selected, their use and Delete N….
+    private var footer: some View {
+        HStack(spacing: Spacing.m) {
+            if leftOut > 0 {
+                Button("\(leftOut.formatted()) left out") { filter = .leftOut }.buttonStyle(.fennecLink).font(.meta).monospacedDigit()
+                    .accessibilityAddTraits(filter == .leftOut ? .isSelected : [])
             }
             Spacer()
-        }.font(.meta).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
-    }
-
-    // MARK: Several
-
-    private var several: some View {
-        VStack(alignment: .leading, spacing: Spacing.l) {
-            Text("\(selected.count) dictations selected").font(.windowTitle).accessibilityAddTraits(.isHeader)
-            let uses = Set(selected.map(\.use)), names = selected.map { $0.use.name(heardAs: $0.language) }
-            HStack(spacing: 6) {
-                Text("Use these dictations").font(.system(size: 15))
+            if playing != nil { Button(action: stop) { KeyLabel(title: "Stop", key: "Space") }.buttonStyle(FennecButtonStyle()) }
+            if selected.count > 1 {
+                let uses = Set(selected.map(\.use)), names = selected.map { $0.use.name(heardAs: $0.language) }
+                Text("\(selected.count) selected").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
                 InfoButton(label: "About uses") {
                     if Set(names).count > 1 {
                         let order = names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -117,77 +143,438 @@ struct DictationsView: View {
                     }
                     UseHelp()
                 }
+                UsePicker(use: uses.count == 1 ? uses.first : nil, label: "Use these dictations") { setUse(selection, $0) }
+                Button { deleting = selection } label: { KeyLabel(title: "Delete \(selected.count)…", key: "⌘⌫") }
+                    .buttonStyle(FennecButtonStyle(.destructive)).disabled(!canDelete)
             }
-            UsePicker(use: uses.count == 1 ? uses.first : nil, label: "Use these dictations") { setUse(selection, $0) }
-            Button { deleting = selection } label: { KeyLabel(title: "Delete \(selected.count)…", key: "⌘⌫") }
-                .buttonStyle(FennecButtonStyle(.destructive)).disabled(!canDelete)
-            Spacer()
-        }.padding(Spacing.xl).frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     // MARK: Keys
 
-    /// ⌘L on the selected dictations, ⌘⌫ for Delete…; off while a text field has the focus.
+    /// ⌘L on the selected dictations, ⌘⌫ for Delete…, ⌘E opens the one selected, Space plays it; off while the search
+    /// field has the focus.
     private var shortcuts: some View {
         Group {
-            Button("Leave out or put back") {
-                if let take = selected.first, selected.count == 1, take.toCheck == .rewrote { answer(take, use: .leftOut) } else { toggleLeftOut() }
-            }.keyboardShortcut(typing || selected.isEmpty ? nil : KeyboardShortcut("l", modifiers: .command))
-            Button("Delete…") { deleting = selection }.keyboardShortcut(typing || selected.isEmpty || !canDelete ? nil : KeyboardShortcut(.delete, modifiers: .command))
+            Button("Leave out or put back") { toggleLeftOut(selection) }.keyboardShortcut(searching || selection.isEmpty ? nil : KeyboardShortcut("l", modifiers: .command))
+            Button("Delete…") { deleting = selection }.keyboardShortcut(searching || selection.isEmpty || !canDelete ? nil : KeyboardShortcut(.delete, modifiers: .command))
+            Button("Edit") { open = selection.first }.keyboardShortcut(searching || selection.count != 1 ? nil : KeyboardShortcut("e", modifiers: .command))
+            Button("Play") { playing == nil ? play() : stop() }.keyboardShortcut(searching || selection.count != 1 ? nil : KeyboardShortcut(.space, modifiers: []))
         }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
     private var canDelete: Bool { dictation.phase == .idle && !dictation.busy && !dictation.backfilling }
     /// ⌘L: Left out, or For training when all of them already are.
-    private func toggleLeftOut() {
-        guard !selected.isEmpty else { return }
-        setUse(selection, selected.allSatisfy { $0.use == .leftOut } ? .training : .leftOut)
+    private func toggleLeftOut(_ ids: Set<String>) {
+        let takes = dictation.history.filter { ids.contains($0.id) }
+        guard !takes.isEmpty else { return }
+        setUse(ids, takes.allSatisfy { $0.use == .leftOut } ? .training : .leftOut)
     }
     private func setUse(_ ids: Set<String>, _ use: Use) {
         do { try dictation.store.setUse(ids, use); dictation.refreshHistory() } catch { self.error = error.localizedDescription }
     }
-    private func answer(_ take: Recording, use: Use? = nil) {
-        do { try dictation.store.answerCheck(take.id, use: use); dictation.refreshHistory(); next(after: take) } catch { self.error = error.localizedDescription }
+    private func play() {
+        guard let take = selected.first, let url = try? dictation.store.url(for: take.path), FileManager.default.fileExists(atPath: url.path) else { return }
+        do { let player = try AVAudioPlayer(contentsOf: url); player.play(); playing = player } catch { self.error = error.localizedDescription }
+    }
+    private func stop() { playing?.stop(); playing = nil }
+
+    // MARK: Loading
+
+    /// The first `count` rows again (at least a batch), with the band's figures and counts.
+    private func load(_ count: Int? = nil) {
+        do {
+            let store = dictation.store
+            rows = try store.dictations(filter, search: search, limit: max(count ?? rows.count, Self.batch))
+            total = try store.dictationCount(filter, search: search)
+            figures = try store.dictationFigures()
+            leftOut = try store.dictationCount(.leftOut)
+            toCheck = try store.dictationCount(.check)
+            if selection.isEmpty, let first = rows.first { selection = [first.id] }
+        } catch { self.error = error.localizedDescription }
+    }
+    /// The next batch.
+    private func more() {
+        do { rows += try dictation.store.dictations(filter, search: search, limit: Self.batch, offset: rows.count) } catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: The sheet
+
+    private func position(_ id: String) -> (index: Int, of: Int)? { rows.firstIndex { $0.id == id }.map { ($0, total) } }
+    /// The previous or next dictation in the table's order, loading the next batch at the end of those loaded.
+    private func step(_ by: Int) {
+        guard let open, let i = rows.firstIndex(where: { $0.id == open }) else { return }
+        if i + by >= rows.count, rows.count < total { more() }
+        guard rows.indices.contains(i + by) else { return }
+        self.open = rows[i + by].id; selection = [rows[i + by].id]
     }
     /// Answering opens the next question, from All as from To check; Later leaves this one and opens the next. With none
-    /// left, To check shows that nothing is left and All stays on the answered dictation.
+    /// left, the sheet closes.
     private func next(after take: Recording, answered: Bool = true) {
-        let open = flagged
-        if answered {
-            if let next = open.first(where: { $0.createdAt <= take.createdAt }) ?? open.first { selection = [next.id] }
-            else if filter == .check { selection = [] }
-        } else if let i = open.firstIndex(where: { $0.id == take.id }), open.count > 1 { selection = [open[(i + 1) % open.count].id] }
+        let flagged = dictation.history.filter { $0.toCheck != nil }
+        let next: Recording?
+        if answered { next = flagged.first { $0.createdAt <= take.createdAt } ?? flagged.first }
+        else { next = flagged.firstIndex { $0.id == take.id }.flatMap { flagged.count > 1 ? flagged[($0 + 1) % flagged.count] : nil } }
+        if let next { open = next.id; selection = [next.id] } else if answered { open = nil }
     }
-    private func selectFirst() { if selection.isEmpty, let first = rows.first { selection = [first.id] } }
     private func deleteConfirmed() {
         guard let ids = deleting else { return }
         deleting = nil
-        do { try dictation.store.deleteConfirmed(ids); selection = []; dictation.refreshHistory(); selectFirst() } catch { self.error = error.localizedDescription }
+        do { try dictation.store.deleteConfirmed(ids); selection = []; dictation.refreshHistory() } catch { self.error = error.localizedDescription }
     }
 }
 
-/// A row: when and the app, the duration, the text, and the status with the words fixed and the use, or To check.
+/// The table's columns at their widths: the checkbox, the time, the app, the language (with more than one), the text and
+/// the accuracy.
+private struct DictationColumns<Box: View>: View {
+    let languages: Bool
+    let time: Text, app: Text, language: Text, text: Text, accuracy: AnyView
+    @ViewBuilder let box: Box
+    init(languages: Bool, time: Text, app: Text, language: Text, text: Text, accuracy: some View, @ViewBuilder box: () -> Box) {
+        self.languages = languages; self.time = time; self.app = app; self.language = language; self.text = text; self.accuracy = AnyView(accuracy); self.box = box()
+    }
+    var body: some View {
+        HStack(spacing: Spacing.m) {
+            box.frame(width: 16)
+            time.monospacedDigit().frame(width: 44, alignment: .leading)
+            app.lineLimit(1).frame(width: 104, alignment: .leading)
+            if languages { language.frame(width: 56, alignment: .leading) }
+            text.lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            accuracy.frame(width: 100, alignment: .trailing)
+        }
+    }
+}
+
+/// A row: For training's checkbox, the time, the app, the language, the text's beginning and the accuracy. A left-out row
+/// reads in the secondary colour.
 private struct DictationRow: View {
     let take: Recording
+    let languages: Bool
+    let set: (Use) -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            HStack { Text("\(when(take.createdAt)) · \(take.targetName)"); Spacer(); Text(clock(take.duration)).monospacedDigit() }
-                .font(.meta).foregroundStyle(Palette.secondaryLabel)
-            Text(take.finalText ?? take.keptLine).font(.system(size: 13)).lineLimit(2)
-                .foregroundStyle(take.finalText == nil ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary))
-            // Only what sets a dictation apart: a pasted one for training, with no word fixed, has no status line.
-            if take.toCheck != nil {
-                HStack(spacing: Spacing.xs) { Glyph(kind: .warning).scaleEffect(0.75).frame(width: 12, height: 12); Text("To check") }.font(.meta).foregroundStyle(Palette.secondaryLabel)
-            } else if !exceptions.isEmpty {
-                Text(exceptions.joined(separator: " · ")).font(.meta).foregroundStyle(Palette.secondaryLabel)
-            }
-        }.padding(.vertical, Spacing.xs).accessibilityElement(children: .combine)
+        let out = take.use == .leftOut, main = out ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary), name = Use.training.name(heardAs: take.language)
+        DictationColumns(languages: languages, time: Text(timeOfDay(take.createdAt)).foregroundStyle(main), app: Text(take.targetName).foregroundStyle(Palette.secondaryLabel),
+                         language: Text(Language.code(take.language)).foregroundStyle(Palette.secondaryLabel),
+                         text: Text("\(take.toCheck == nil ? Text("") : Text(Image(systemName: "exclamationmark.triangle.fill")).foregroundStyle(Palette.warning).accessibilityLabel("To check,") + Text(" "))\(take.finalText.map { $0.replacingOccurrences(of: "\n", with: " ") } ?? take.keptLine)")
+                            .foregroundStyle(take.finalText == nil ? AnyShapeStyle(Palette.secondaryLabel) : main),
+                         accuracy: AccuracyCell(accuracy: take.accuracy).foregroundStyle(main)) {
+            Toggle(name, isOn: Binding(get: { take.use == .training }, set: { set($0 ? .training : .leftOut) }))
+                .toggleStyle(.checkbox).labelsHidden().help("\(take.use.name(heardAs: take.language)) ⌘L").accessibilityLabel(name)
+        }
+        .font(.system(size: 13))
     }
-    /// "Copied", "3 words fixed", "Left out": anything but pasted, unfixed and for training.
-    private var exceptions: [String] {
-        let use = take.isApproved ? take.use.name(heardAs: take.language) : nil
-        return [take.displayStatus == "Pasted" ? nil : take.displayStatus,
-                take.wordsFixed.flatMap { $0 == 0 ? nil : "\($0) word\($0 == 1 ? "" : "s") fixed" },
-                take.use == .training && take.language == Language.english ? nil : use].compactMap { $0 }
+}
+
+/// Fennec's guess against the final text: the figure and a 6 pt bar, empty at 70% and full at 100%; "—" with no guess.
+private struct AccuracyCell: View {
+    let accuracy: Double?
+    static let floor = 0.7
+    var body: some View {
+        HStack(spacing: Spacing.s) {
+            Spacer(minLength: 0)
+            if let accuracy {
+                Text("\(Int(accuracy * 100))%").monospacedDigit()
+                Capsule().fill(Color(nsColor: .separatorColor)).frame(width: 44, height: 6)
+                    .overlay(alignment: .leading) { Capsule().fill(Palette.accent).frame(width: 44 * clamp((accuracy - Self.floor) / (1 - Self.floor))) }
+            } else {
+                Text("—").foregroundStyle(Palette.secondaryLabel)
+                Color.clear.frame(width: 44, height: 6)
+            }
+        }.accessibilityElement(children: .ignore).accessibilityLabel(accuracy.map { "\(Int($0 * 100))% accurate" } ?? "No guess to compare")
+    }
+}
+
+/// The band over the table: the time dictated, the dictations, and with more than one language each one's share of the
+/// time over a bar split by share.
+private struct DictationsBand: View {
+    let figures: DictationFigures
+    var body: some View {
+        HStack(alignment: .bottom, spacing: Spacing.xxl) {
+            figure("Time dictated", dictated(figures.seconds))
+            figure("Dictations", figures.count.formatted())
+            if figures.languages.count > 1 {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: Spacing.m) {
+                        ForEach(Array(figures.languages.enumerated()), id: \.offset) { i, language in
+                            if i > 0 { Spacer(minLength: 0) }
+                            Text("\(Text(Language.name(language.code)).foregroundStyle(Palette.secondaryLabel)) \(Text(share(language.share)).fontWeight(.semibold))")
+                                .font(.meta).monospacedDigit()
+                        }
+                    }
+                    GeometryReader { space in
+                        HStack(spacing: 2) {
+                            ForEach(Array(figures.languages.enumerated()), id: \.offset) { i, language in
+                                Capsule().fill(i == 0 ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color(nsColor: .tertiaryLabelColor)))
+                                    .frame(width: max(2, (space.size.width - 2 * Double(figures.languages.count - 1)) * language.share))
+                            }
+                        }
+                    }.frame(height: 6).accessibilityHidden(true)
+                }.accessibilityElement(children: .combine)
+            }
+        }
+    }
+    private func figure(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.meta).foregroundStyle(Palette.secondaryLabel)
+            Text(value).font(.system(size: 17, weight: .semibold)).monospacedDigit()
+        }.fixedSize().accessibilityElement(children: .combine)
+    }
+    private func share(_ value: Double) -> String { value > 0 && value < 0.005 ? "<1%" : "\(Int((value * 100).rounded()))%" }
+}
+/// "9 h 40 min", "12 min", "40 s".
+func dictated(_ seconds: Double) -> String {
+    let minutes = Int(seconds / 60)
+    return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : minutes > 0 ? "\(minutes) min" : "\(Int(seconds)) s"
+}
+/// A day's heading: "Today", "Yesterday", then "Monday 7 December", with the year when it isn't this one.
+func dayHeading(_ value: String, now: Date = Date()) -> String {
+    guard let date = ISO8601DateFormatter.server(value) else { return value }
+    let calendar = Calendar.current
+    if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+    if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+    let format = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide)
+    return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? format : format.year())
+}
+/// A row's time of day.
+func timeOfDay(_ value: String) -> String { ISO8601DateFormatter.server(value)?.formatted(date: .omitted, time: .shortened) ?? value }
+
+/// One dictation, edited in a sheet: To check's question, the meta line with the previous and next dictations, the player,
+/// the text in its editor, what each model heard and what the speaker changed folded under it, and the use with Cancel
+/// and Save.
+struct DictationSheet: View {
+    let take: Recording
+    @ObservedObject var dictation: Dictation
+    /// How many are to check.
+    let left: Int
+    /// Where it is in the table, nil when it isn't shown there.
+    let position: (index: Int, of: Int)?
+    let step: (Int) -> Void
+    let answered: () -> Void
+    let later: () -> Void
+    let close: () -> Void
+    let failed: (String) -> Void
+    @State private var draft: String
+    @State private var use: Use
+    /// Off while "Is this what you said?" waits for its answer, until Edit the text.
+    @State private var editing: Bool
+    @State private var heardOpen: Bool
+    @State private var heard: [Transcript] = []
+    @State private var marks: [Mark] = []
+    @State private var corrections: [Correction] = []
+    @FocusState private var typing: Bool
+
+    init(take: Recording, dictation: Dictation, left: Int, position: (index: Int, of: Int)?, step: @escaping (Int) -> Void, answered: @escaping () -> Void,
+         later: @escaping () -> Void, close: @escaping () -> Void, failed: @escaping (String) -> Void, draft: String? = nil, heardOpen: Bool = false) {
+        self.take = take; self.dictation = dictation; self.left = left; self.position = position; self.step = step
+        self.answered = answered; self.later = later; self.close = close; self.failed = failed
+        _draft = State(initialValue: draft ?? take.finalText ?? ""); _use = State(initialValue: take.use)
+        _editing = State(initialValue: take.toCheck != .rewrote || draft != nil); _heardOpen = State(initialValue: heardOpen)
+    }
+    private var raw: URL? { (try? dictation.store.url(for: take.path)).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
+    private var canRun: Bool { dictation.phase == .idle && !dictation.busy && !dictation.backfilling && raw != nil && !take.isTrainingSpeech }
+    private var changed: Bool { draft != (take.finalText ?? "") || use != take.use }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            if let reason = take.toCheck { question(reason) }
+            HStack(spacing: Spacing.s) {
+                Text([when(take.createdAt), take.targetName, Language.name(take.language), clock(take.duration)].joined(separator: " · "))
+                    .font(.meta).foregroundStyle(Palette.secondaryLabel)
+                Spacer()
+                if let position { stepper(position) }
+            }
+            DictationPlayer(url: raw, typing: typing, length: take.duration)
+            if take.finalText != nil { editor } else if take.toCheck == nil {
+                HStack { Text(take.keptLine).font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel); Spacer(); run(primary: take.status != .cancelled) }
+            }
+            if !take.isTrainingSpeech, let final = take.finalText, take.guess != nil || !heard.isEmpty {
+                DisclosureGroup(isExpanded: $heardOpen) {
+                    ScrollView { VStack(alignment: .leading, spacing: Spacing.l) { modelsHeard(final); if !marks.isEmpty || !corrections.isEmpty { changes } }.padding(.top, Spacing.s) }
+                        .frame(idealHeight: 220, maxHeight: 260)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("What each model heard").font(.system(size: 13, weight: .semibold))
+                        InfoButton("Struck through: what the model heard. Bold: your word. A dashed box: a word added or missed.")
+                        Spacer()
+                        if heardOpen { Text("Words wrong").font(.meta).foregroundStyle(Palette.secondaryLabel) }
+                    }
+                }
+            }
+            footer
+        }
+        .padding(Spacing.xl).frame(width: 640).modifier(FennecTheme())
+        .onAppear(perform: load).onReceive(dictation.$history) { _ in load() }
+    }
+
+    // MARK: Meta line and footer
+
+    private func stepper(_ position: (index: Int, of: Int)) -> some View {
+        let held = editing && changed ? "Save or cancel first" : nil
+        return HStack(spacing: Spacing.xs) {
+            Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 12) }.buttonStyle(FennecButtonStyle())
+                .keyboardShortcut("[", modifiers: .command).disabled(position.index == 0 || held != nil)
+                .help(held ?? "Previous dictation ⌘[").accessibilityLabel("Previous dictation")
+            Text("\((position.index + 1).formatted()) of \(position.of.formatted())").font(.meta).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
+            Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 12) }.buttonStyle(FennecButtonStyle())
+                .keyboardShortcut("]", modifiers: .command).disabled(position.index + 1 >= position.of || held != nil)
+                .help(held ?? "Next dictation ⌘]").accessibilityLabel("Next dictation")
+        }
+    }
+    private var footer: some View {
+        HStack(spacing: Spacing.s) {
+            if take.finalText != nil, take.toCheck == nil {
+                Toggle(Use.training.name(heardAs: take.language), isOn: Binding(get: { use == .training }, set: { use = $0 ? .training : .leftOut }))
+                    .toggleStyle(.checkbox).help("For training: trained on, and scores the models. Left out: kept here, never trained on or scored.")
+            }
+            Spacer()
+            if take.finalText != nil, editing {
+                Button { if take.toCheck == nil { close() } else { draft = take.finalText ?? ""; editing = false } } label: { KeyLabel(title: "Cancel", key: "Esc") }
+                    .buttonStyle(FennecButtonStyle()).keyboardShortcut(.cancelAction)
+                // The text as it is when Save is pressed, not as this view was last drawn: ⌘↩ right after the last key.
+                Button { save(draft) } label: { KeyLabel(title: "Save", key: "⌘↩") }.buttonStyle(FennecButtonStyle(.primary))
+                    .keyboardShortcut(.return, modifiers: .command).disabled(!changed || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } else if take.toCheck == .recovered || take.toCheck == .failed {
+                Button("Close", action: close).buttonStyle(FennecButtonStyle())
+            } else {
+                Button(action: close) { KeyLabel(title: "Close", key: "Esc") }.buttonStyle(FennecButtonStyle()).keyboardShortcut(.cancelAction)
+            }
+        }
+    }
+
+    // MARK: To check
+
+    private func question(_ reason: CheckReason) -> some View {
+        let n = heard.filter { $0.text != nil }.count
+        let (title, body, more): (String, String, String) = switch reason {
+        case .rewrote: ("Is this what you said?", "All \(n) models heard something very different from your text.",
+                        "Heavy corrections are normal and are what Fennec learns from. This is only for when you wrote something different from what you said. Until you answer, it is held out of training and scoring.")
+        case .recovered: ("This recording was never reviewed", "Fennec closed before you saw the text. The audio is safe.",
+                          "Run the models to review it now, or do it later: it stays here in To check until you review or delete it.")
+        case .failed: ("No model answered", [take.error, "Nothing you said is lost."].compactMap(\.self).joined(separator: " "),
+                       "Run the models now, or do it later: the recording stays here in To check.")
+        }
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            HStack(spacing: Spacing.s) {
+                Glyph(kind: .warning)
+                Text(title).font(.cardTitle).accessibilityAddTraits(.isHeader)
+                InfoButton(more)
+                Spacer()
+                Text("\(left) left").font(.meta).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
+            }
+            Text(body).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+            if !editing || take.finalText == nil { answers(reason) }
+        }
+        .padding(Spacing.l).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
+        .overlay(RoundedRectangle(cornerRadius: Radius.textField).strokeBorder(Palette.warning, lineWidth: 1.5))
+        .accessibilityElement(children: .contain).accessibilityLabel("To check")
+    }
+    @ViewBuilder private func answers(_ reason: CheckReason) -> some View {
+        HStack(spacing: Spacing.s) {
+            Spacer()
+            if reason == .rewrote {
+                Button { editing = true; typing = true } label: { KeyLabel(title: "Edit the text", key: "⌘E") }.buttonStyle(FennecButtonStyle())
+                    .keyboardShortcut("e", modifiers: .command)
+                Button { answer(.leftOut) } label: { KeyLabel(title: "Leave it out", key: "⌘L") }.buttonStyle(FennecButtonStyle())
+                    .keyboardShortcut("l", modifiers: .command)
+                Button { answer(nil) } label: { KeyLabel(title: "Yes, it’s right", key: "⌘↩") }.buttonStyle(FennecButtonStyle(.primary))
+                    .keyboardShortcut(.return, modifiers: .command)
+            } else {
+                Button(action: later) { KeyLabel(title: "Later", key: "Esc") }.buttonStyle(FennecButtonStyle()).keyboardShortcut(.cancelAction)
+                run(primary: true, key: true)
+            }
+        }
+    }
+    private func run(primary: Bool, key: Bool = false) -> some View {
+        Button { dictation.reviewFromHistory(take); close() } label: {
+            if key { KeyLabel(title: "Run the models and review", key: "⌘↩") } else { Text("Run the models and review") }
+        }.buttonStyle(FennecButtonStyle(primary ? .primary : .secondary)).disabled(!canRun)
+            .keyboardShortcut(key ? KeyboardShortcut(.return, modifiers: .command) : nil)
+    }
+    private func answer(_ use: Use?) {
+        do { try dictation.store.answerCheck(take.id, use: use); dictation.refreshHistory(); answered() } catch { failed(error.localizedDescription) }
+    }
+
+    // MARK: The text
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Group {
+                if editing {
+                    TextEditor(text: $draft).scrollContentBackground(.hidden).focused($typing).accessibilityLabel("What you said")
+                } else {
+                    ScrollView { Text(draft).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 5) }
+                }
+            }
+            .font(.system(size: TextSize.suggestion("S"))).lineSpacing(4).padding(.vertical, Spacing.m).padding(.horizontal, 10).frame(height: 140)
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
+            .overlay(RoundedRectangle(cornerRadius: Radius.textField).strokeBorder(typing ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color(nsColor: .separatorColor)), lineWidth: typing ? 2 : 1))
+            if editing, let guess = take.guess, !take.isTrainingSpeech, guess != draft {
+                Button { draft = guess } label: { KeyLabel(title: "Start from Fennec’s guess", key: "⌘G") }.buttonStyle(FennecButtonStyle())
+                    .keyboardShortcut("g", modifiers: .command)
+            }
+        }
+    }
+    private func save(_ text: String) {
+        do {
+            if text != take.finalText { try dictation.store.editFinal(recordingID: take.id, text: text) }
+            if use != take.use { try dictation.store.setUse([take.id], use) }
+            dictation.refreshHistory()
+            if take.toCheck == .rewrote { answered() } else { close() }
+        } catch { failed(error.localizedDescription) }
+    }
+
+    // MARK: What each model heard, what you changed
+
+    private func modelsHeard(_ final: String) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            // Fennec's guess only when you changed it: pasted as it was, it is the text above.
+            if let guess = take.guess, guess != final { heardRow("Fennec’s guess", tag: nil, text: guess, final: final) }
+            ForEach(heard) { transcript in
+                if let text = transcript.text { heardRow(dictation.name(transcript.model), tag: seconds(transcript.latency), text: text, final: final) }
+                else { heardRow(dictation.name(transcript.model), tag: nil, text: nil, final: final, error: transcript.error) }
+            }
+        }
+    }
+    private func heardRow(_ name: String, tag: String?, text: String?, final: String, error: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.system(size: 13, weight: .medium))
+                if let tag { Text(tag).font(.meta).foregroundStyle(Palette.secondaryLabel) }
+            }.frame(width: 128, alignment: .leading)
+            if let text { ErrorText(reference: final, hypothesis: text).frame(maxWidth: .infinity, alignment: .leading) }
+            else { StatusLine(kind: .failed, text: error ?? "Failed").frame(maxWidth: .infinity, alignment: .leading) }
+            Text(text.map { var score = Score(); score.add(reference: final, hypothesis: $0, latency: 0); return percent(score.wer) } ?? "—")
+                .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel).frame(width: 56, alignment: .trailing)
+        }.accessibilityElement(children: .combine)
+    }
+    private var changes: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text("What you changed").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
+                let by = { (ids: [String]) in ids.map(dictation.name).joined(separator: " · ") }
+                let outcome = switch mark.outcome {
+                case .kept: "you kept it"
+                case .picked: mark.picked.map { "you picked “\($0.text)” (\(by($0.sources)))" } ?? "you picked another reading"
+                case .notLookedAt: "not looked at"
+                }
+                Text("“\(mark.word)”, \(mark.kind == .llm ? "no model heard it" : "the models disagreed") (\(by(mark.sources))): \(outcome)").font(.system(size: 13)).textSelection(.enabled)
+            }
+            // Before Design 2.0: Guess again and Say it again.
+            ForEach(Array(corrections.enumerated()), id: \.offset) { _, event in
+                Text("\(event.kind == "say-again" ? "Said again" : "Guessed again"): “\(event.selection)”\(event.picked.map { " → “\($0)”" } ?? "")").font(.system(size: 13)).textSelection(.enabled)
+            }
+        }
+    }
+    /// Yours, then this Mac, then the cloud; a model no longer in the catalog by its ID.
+    private func group(_ id: String) -> Int {
+        dictation.models.catalog.first { $0.id == id }?.place ?? (Model.isOwn(id) ? 0 : 2)
+    }
+    private func load() {
+        do {
+            // Yours first, then this Mac, then the cloud, each in the order they ran.
+            heard = try dictation.store.latestTranscripts(take.id).sorted { group($0.model) < group($1.model) }
+            marks = try dictation.store.marks(take.id); corrections = try dictation.store.corrections(take.id)
+        } catch { failed(error.localizedDescription) }
     }
 }
 
@@ -240,218 +627,6 @@ struct DeleteSheet: View {
                 Button(action: cancel) { KeyLabel(title: "Cancel", key: "↩") }.buttonStyle(FennecButtonStyle(.primary)).keyboardShortcut(.defaultAction)
             }
         }.padding(Spacing.xl).frame(width: 420).modifier(FennecTheme()).onExitCommand(perform: cancel)
-    }
-}
-
-/// One dictation: To check's question, the meta line with Delete…, the player, what was said and its editor, the use,
-/// what each model heard and what the speaker changed.
-private struct DictationDetail: View {
-    let take: Recording
-    @ObservedObject var dictation: Dictation
-    let left: Int
-    var focus: FocusState<DictationsView.Field?>.Binding
-    let typing: Bool
-    let answered: () -> Void
-    let later: () -> Void
-    let delete: () -> Void
-    let failed: (String) -> Void
-    @State var draft: String?
-    @State private var heard: [Transcript] = []
-    @State private var marks: [Mark] = []
-    @State private var corrections: [Correction] = []
-    private var raw: URL? { (try? dictation.store.url(for: take.path)).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
-    private var canRun: Bool { dictation.phase == .idle && !dictation.busy && !dictation.backfilling && raw != nil && !take.isTrainingSpeech }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xl) {
-                if let reason = take.toCheck { question(reason) }
-                HStack {
-                    Text([when(take.createdAt), take.targetName, clock(take.duration), take.displayStatus].joined(separator: " · ")).font(.meta).foregroundStyle(Palette.secondaryLabel)
-                    Spacer()
-                    Button(action: delete) { KeyLabel(title: "Delete…", key: "⌘⌫") }.buttonStyle(FennecButtonStyle(.destructive))
-                        .disabled(dictation.phase != .idle || dictation.busy || dictation.backfilling).help("Delete… ⌘⌫")
-                }
-                DictationPlayer(url: raw, typing: typing, length: take.duration)
-                if let text = take.finalText { said(text) }
-                if let reason = take.toCheck, draft == nil { answers(reason) }
-                else if take.finalText == nil {
-                    HStack { Spacer(); run(primary: take.status != .cancelled) }
-                }
-                if take.finalText != nil, take.toCheck == nil, draft == nil {
-                    HStack(spacing: Spacing.m) {
-                        Text("Use this dictation").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel).fixedSize()
-                        InfoButton(label: "About uses") { UseHelp() }
-                        UsePicker(use: take.use, label: "Use this dictation", heardAs: take.language) { use in
-                            do { try dictation.store.setUse([take.id], use); dictation.refreshHistory() } catch { failed(error.localizedDescription) }
-                        }
-                    }
-                }
-                if !take.isTrainingSpeech, let final = take.finalText, take.guess != nil || !heard.isEmpty { modelsHeard(final) }
-                if !take.isTrainingSpeech, take.finalText != nil, draft == nil, !marks.isEmpty || !corrections.isEmpty { changed }
-            }.padding(Spacing.xl).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .onAppear(perform: load).onReceive(dictation.$history) { _ in load() }
-    }
-
-    // MARK: To check
-
-    private func question(_ reason: CheckReason) -> some View {
-        let n = heard.filter { $0.text != nil }.count
-        let (title, body, more): (String, String, String) = switch reason {
-        case .rewrote: ("Is this what you said?", "All \(n) models heard something very different from your text.",
-                        "Heavy corrections are normal and are what Fennec learns from. This is only for when you wrote something different from what you said. Until you answer, it is held out of training and scoring.")
-        case .recovered: ("This recording was never reviewed", "Fennec closed before you saw the text. The audio is safe.",
-                          "Run the models to review it now, or do it later: it stays here in To check until you review or delete it.")
-        case .failed: ("No model answered", [take.error, "Nothing you said is lost."].compactMap(\.self).joined(separator: " "),
-                       "Run the models now, or do it later: the recording stays here in To check.")
-        }
-        return VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.s) {
-                Glyph(kind: .warning)
-                Text(title).font(.cardTitle).accessibilityAddTraits(.isHeader)
-                InfoButton(more)
-                Spacer()
-                Text("\(left) left").font(.meta).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
-            }
-            Text(body).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Spacing.l).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
-        .overlay(RoundedRectangle(cornerRadius: Radius.textField).strokeBorder(Palette.warning, lineWidth: 1.5))
-        .accessibilityElement(children: .contain).accessibilityLabel("To check")
-    }
-    @ViewBuilder private func answers(_ reason: CheckReason) -> some View {
-        HStack(spacing: Spacing.s) {
-            Spacer()
-            if reason == .rewrote {
-                Button { edit() } label: { KeyLabel(title: "Edit the text", key: "⌘E") }.buttonStyle(FennecButtonStyle())
-                    .keyboardShortcut(typing ? nil : KeyboardShortcut("e", modifiers: .command))
-                Button { answer(.leftOut) } label: { KeyLabel(title: "Leave it out", key: "⌘L") }.buttonStyle(FennecButtonStyle())
-                Button { answer(nil) } label: { KeyLabel(title: "Yes, it’s right", key: "⌘↩") }.buttonStyle(FennecButtonStyle(.primary))
-                    .keyboardShortcut(typing ? nil : KeyboardShortcut(.return, modifiers: .command))
-            } else {
-                Button(action: later) { KeyLabel(title: "Later", key: "Esc") }.buttonStyle(FennecButtonStyle())
-                    .keyboardShortcut(typing ? nil : .cancelAction)
-                run(primary: true, key: true)
-            }
-        }
-    }
-    private func run(primary: Bool, key: Bool = false) -> some View {
-        Button { dictation.reviewFromHistory(take) } label: {
-            if key { KeyLabel(title: "Run the models and review", key: "⌘↩") } else { Text("Run the models and review") }
-        }.buttonStyle(FennecButtonStyle(primary ? .primary : .secondary)).disabled(!canRun)
-            .keyboardShortcut(key && !typing ? KeyboardShortcut(.return, modifiers: .command) : nil)
-    }
-    private func answer(_ use: Use?) {
-        do { try dictation.store.answerCheck(take.id, use: use); dictation.refreshHistory(); answered() } catch { failed(error.localizedDescription) }
-    }
-
-    // MARK: What you said
-
-    @ViewBuilder private func said(_ text: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: 6) {
-                Text("What you said").font(.cardTitle).accessibilityAddTraits(.isHeader)
-                if draft != nil { InfoButton("Play the recording and make the text match it, word for word. Your earlier text is kept in this dictation’s history.") }
-            }
-            if let draft {
-                TextEditor(text: Binding(get: { draft }, set: { self.draft = $0 }))
-                    .font(.system(size: TextSize.suggestion("S"))).scrollContentBackground(.hidden).padding(.vertical, Spacing.m).padding(.horizontal, 10)
-                    .frame(minHeight: 96).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.textField).strokeBorder(Palette.accent, lineWidth: 2))
-                    .focused(focus, equals: .editor).accessibilityLabel("What you said")
-                    .onAppear { focus.wrappedValue = .editor }
-                HStack(spacing: Spacing.s) {
-                    if let guess = take.guess, !take.isTrainingSpeech, guess != draft {
-                        Button { self.draft = guess } label: { KeyLabel(title: "Start from Fennec’s guess", key: "⌘G") }.buttonStyle(FennecButtonStyle())
-                            .keyboardShortcut("g", modifiers: .command)
-                    }
-                    Spacer()
-                    Button { self.draft = nil; focus.wrappedValue = nil } label: { KeyLabel(title: "Cancel", key: "Esc") }.buttonStyle(FennecButtonStyle()).keyboardShortcut(.cancelAction)
-                    // The text as it is when Save is pressed: `draft` above is the one this view was drawn with, which typing may
-                    // have outrun (⌘↩ right after the last key saved a stale text).
-                    Button { if let current = self.draft { save(current) } } label: { KeyLabel(title: "Save", key: "⌘↩") }.buttonStyle(FennecButtonStyle(.primary))
-                        .keyboardShortcut(.return, modifiers: .command).disabled(draft == text || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            } else {
-                Text(text).font(.system(size: TextSize.suggestion("S"))).lineSpacing(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                if take.toCheck == nil {
-                    HStack {
-                        Spacer()
-                        Button { edit() } label: { KeyLabel(title: "Edit the text", key: "⌘E") }.buttonStyle(FennecButtonStyle())
-                            .keyboardShortcut(typing ? nil : KeyboardShortcut("e", modifiers: .command))
-                    }
-                }
-            }
-        }
-    }
-    private func edit() { draft = take.finalText }
-    private func save(_ text: String) {
-        let flagged = take.toCheck == .rewrote
-        do { try dictation.store.editFinal(recordingID: take.id, text: text); draft = nil; focus.wrappedValue = nil; dictation.refreshHistory(); if flagged { answered() } }
-        catch { failed(error.localizedDescription) }
-    }
-
-    // MARK: What each model heard, what you changed
-
-    private func modelsHeard(_ final: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.m) {
-            HStack(spacing: 6) {
-                Text("What each model heard").font(.cardTitle).accessibilityAddTraits(.isHeader)
-                InfoButton("Struck through: what the model heard. Bold: your word. A dashed box: a word added or missed.")
-                Spacer()
-                Text("Words wrong").font(.meta).foregroundStyle(Palette.secondaryLabel)
-            }
-            // Fennec's guess only when you changed it: pasted as it was, it is the text above.
-            if let guess = take.guess, guess != final { heardRow("Fennec’s guess", tag: nil, text: guess, final: final) }
-            ForEach(heard) { transcript in
-                if let text = transcript.text { heardRow(dictation.name(transcript.model), tag: seconds(transcript.latency), text: text, final: final) }
-                else { heardRow(dictation.name(transcript.model), tag: nil, text: nil, final: final, error: transcript.error) }
-            }
-        }
-    }
-    private func heardRow(_ name: String, tag: String?, text: String?, final: String, error: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 13, weight: .medium))
-                if let tag { Text(tag).font(.meta).foregroundStyle(Palette.secondaryLabel) }
-            }.frame(width: 128, alignment: .leading)
-            if let text { ErrorText(reference: final, hypothesis: text).frame(maxWidth: .infinity, alignment: .leading) }
-            else { StatusLine(kind: .failed, text: error ?? "Failed").frame(maxWidth: .infinity, alignment: .leading) }
-            Text(text.map { var score = Score(); score.add(reference: final, hypothesis: $0, latency: 0); return percent(score.wer) } ?? "—")
-                .font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel).frame(width: 56, alignment: .trailing)
-        }.accessibilityElement(children: .combine)
-    }
-    private var changed: some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            Text("What you changed").font(.cardTitle).accessibilityAddTraits(.isHeader)
-            if marks.isEmpty && corrections.isEmpty { Text("Nothing was marked.").font(.system(size: 13)) }
-            ForEach(Array(marks.enumerated()), id: \.offset) { _, mark in
-                let by = { (ids: [String]) in ids.map(dictation.name).joined(separator: " · ") }
-                let outcome = switch mark.outcome {
-                case .kept: "you kept it"
-                case .picked: mark.picked.map { "you picked “\($0.text)” (\(by($0.sources)))" } ?? "you picked another reading"
-                case .notLookedAt: "not looked at"
-                }
-                Text("“\(mark.word)”, \(mark.kind == .llm ? "no model heard it" : "the models disagreed") (\(by(mark.sources))): \(outcome)").font(.system(size: 13)).textSelection(.enabled)
-            }
-            // Before Design 2.0: Guess again and Say it again.
-            ForEach(Array(corrections.enumerated()), id: \.offset) { _, event in
-                Text("\(event.kind == "say-again" ? "Said again" : "Guessed again"): “\(event.selection)”\(event.picked.map { " → “\($0)”" } ?? "")").font(.system(size: 13)).textSelection(.enabled)
-            }
-        }
-    }
-    /// Yours, then this Mac, then the cloud; a model no longer in the catalog by its ID.
-    private func group(_ id: String) -> Int {
-        dictation.models.catalog.first { $0.id == id }?.place ?? (Model.isOwn(id) ? 0 : 2)
-    }
-    private func load() {
-        do {
-            // Yours first, then this Mac, then the cloud, each in the order they ran.
-            heard = try dictation.store.latestTranscripts(take.id).sorted { group($0.model) < group($1.model) }
-            marks = try dictation.store.marks(take.id); corrections = try dictation.store.corrections(take.id)
-        } catch { failed(error.localizedDescription) }
     }
 }
 

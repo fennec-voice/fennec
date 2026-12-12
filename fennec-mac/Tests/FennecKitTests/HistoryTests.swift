@@ -280,17 +280,65 @@ import Testing
     #expect(Suggestions(recordings: before + takes(64, from: 64), own: [off]).next == .turnOn("Fennec v1"))
 }
 
-@Test @MainActor func dictationRowsSayWhenWhatWasKeptAndTheWordsFixed() {
+@Test @MainActor func dictationRowsSayWhenWhatWasKeptAndTheAccuracy() {
     let now = ISO8601DateFormatter().date(from: "2026-11-13T15:00:00Z")!
     #expect(Fennec.when("2026-11-13T09:20:00Z", now: now).hasPrefix("Today "))
     #expect(Fennec.when("2026-11-12T09:20:00Z", now: now).hasPrefix("Yesterday "))
     #expect(!Fennec.when("2026-10-01T09:20:00Z", now: now).contains("Today"))
+    #expect(dayHeading("2026-11-13T09:20:00Z", now: now) == "Today" && dayHeading("2026-11-12T09:20:00Z", now: now) == "Yesterday")
+    #expect(dayHeading("2026-11-10T09:20:00Z", now: now).contains("10") && !dayHeading("2026-11-10T09:20:00Z", now: now).contains("2026"))
+    #expect(dayHeading("2025-11-10T09:20:00Z", now: now).contains("2025"))
+    #expect(dictated(34_800) == "9 h 40 min" && dictated(720) == "12 min" && dictated(40) == "40 s")
+    // Accuracy is 1 less the words wrong of the guess against the final text, as words you had to fix counts them.
     var take = Recording(id: "1", path: "", createdAt: "", microphone: "", targetName: "Mail", status: .approved, duration: 7, finalText: "Can we move it to Friday",
                          error: nil, outcome: "pasted", parentID: nil, guess: "Can we move it to fry up")
-    #expect(take.wordsFixed == 2 && take.displayStatus == "Pasted")
+    var score = Score()
+    score.add(reference: "Can we move it to Friday", hypothesis: "Can we move it to fry up", latency: 0)
+    #expect(take.accuracy == 1 - score.wer! && abs(take.accuracy! - 4.0 / 6) < 1e-9 && take.displayStatus == "Pasted")
+    take.guess = "Can we move it to Friday"
+    #expect(take.accuracy == 1)
+    // More words wrong than the text has never reads below 0.
+    take.guess = "Please send the whole report to everyone tomorrow and the day after"
+    #expect(take.accuracy == 0)
     take.isTrainingSpeech = true
-    #expect(take.wordsFixed == nil)
+    #expect(take.accuracy == nil)
     let failed = Recording(id: "2", path: "", createdAt: "", microphone: "", targetName: "Mail", status: .unreviewed, duration: 7, finalText: nil,
                            error: "Timed out", outcome: nil, parentID: nil, toCheck: .failed)
     #expect(failed.displayStatus == "Failed" && failed.keptLine == "No model answered. The recording is kept.")
+}
+
+@Test func dictationsPageInTheStoreWithTheirFilterAndSearchOverEveryDictation() throws {
+    let f = try DataFixture(); defer { f.cleanup() }
+    let texts = ["One small step", "Two lemons please", "Three green apples", "Четири бели котки", "Five o’clock tea"]
+    let takes = try texts.map { try f.dictation([("A", $0), ("B", $0)], final: $0) }
+    try f.store.setUse([takes[1].id], .leftOut)
+    // A voice test take is never a dictation.
+    let phrase = TestPhrase(id: "p1", category: "Everyday", text: "Hello there", spokenHint: nil)
+    _ = try f.store.beginTestTake(set: f.store.createRecordedSet(name: "Voice test", phrases: [phrase]), phrase: phrase, microphone: Microphone(uid: "m", name: "Mic"))
+    // Newest first, a page at a time, the pages meeting without a gap or an overlap.
+    let first = try f.store.dictations(limit: 2), rest = try f.store.dictations(limit: 10, offset: 2)
+    #expect(first.map(\.id) == [takes[4].id, takes[3].id] && rest.map(\.id) == [takes[2].id, takes[1].id, takes[0].id])
+    #expect(try f.store.dictationCount() == 5 && f.store.dictations(limit: 200).count == 5)
+    // The filter and the search cover every dictation, ignoring case in any script, and the app it went to.
+    #expect(try f.store.dictations(.leftOut, limit: 200).map(\.id) == [takes[1].id] && f.store.dictationCount(.leftOut) == 1)
+    #expect(try f.store.dictations(search: "ЧЕТИРИ", limit: 1).map(\.id) == [takes[3].id])
+    #expect(try f.store.dictations(search: "LEMONS", limit: 1, offset: 0).map(\.id) == [takes[1].id] && f.store.dictations(.check, search: "lemons", limit: 200).isEmpty)
+    #expect(try f.store.dictationCount(search: "editor") == 5 && f.store.dictationCount(search: "nowhere") == 0)
+    sql(f.root, "UPDATE recordings SET to_check = 'recovered' WHERE id = '\(takes[2].id)'")
+    #expect(try f.store.dictations(.check, limit: 200).map(\.id) == [takes[2].id] && f.store.dictationCount(.check, search: "green") == 1)
+}
+
+@Test func dictationsBandCountsEveryDictationAndEachLanguagesShareOfTheTime() throws {
+    let f = try DataFixture(); defer { f.cleanup() }
+    #expect(try f.store.dictationFigures().count == 0 && f.store.dictationFigures().languages.isEmpty)
+    let takes = try (0..<4).map { _ in try f.dictation([("A", "Hello there friend")], final: "Hello there friend") }
+    try f.store.setLanguage(takes[0].id, "bg")
+    try f.store.setUse([takes[1].id], .leftOut)
+    // Durations of 1, 2, 3 and 4 seconds: Bulgarian has 1 of the 10.
+    for (i, take) in takes.enumerated() { sql(f.root, "UPDATE recordings SET duration = \(i + 1) WHERE id = '\(take.id)'") }
+    let figures = try f.store.dictationFigures()
+    #expect(figures.count == 4 && figures.seconds == 10)
+    #expect(figures.languages.map(\.code) == ["en", "bg"] && abs(figures.languages[0].share - 0.9) < 1e-9 && abs(figures.languages[1].share - 0.1) < 1e-9)
+    try f.store.setLanguage(takes[0].id, Language.english)
+    #expect(try f.store.dictationFigures().languages.map(\.code) == ["en"])
 }

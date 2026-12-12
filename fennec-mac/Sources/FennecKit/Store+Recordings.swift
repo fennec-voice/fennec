@@ -53,7 +53,39 @@ extension Store {
               AND \(includeTestSets ? "1" : "NOT EXISTS (SELECT 1 FROM accuracy_items a WHERE a.recording_id = r.id)")
             """)
     }
-    private func recordings(where filter: String, _ values: [Value] = []) throws -> [Recording] {
+    /// A page of Dictations (spec › Dictations), newest first: `filter` and `search` (in the text or the app it went to,
+    /// ignoring case) cover every dictation, not only those already shown.
+    public func dictations(_ filter: DictationFilter = .all, search: String = "", limit: Int, offset: Int = 0) throws -> [Recording] {
+        let (clause, values) = Self.dictations(filter, search)
+        return try recordings(where: clause, values, page: (limit, offset))
+    }
+    /// How many dictations `filter` and `search` match.
+    public func dictationCount(_ filter: DictationFilter = .all, search: String = "") throws -> Int {
+        let (clause, values) = Self.dictations(filter, search)
+        return try query("SELECT COUNT(*) FROM recordings r WHERE \(clause)", values) { Int(sqlite3_column_int64($0, 0)) }.first ?? 0
+    }
+    /// Dictations' band: every dictation's count and time, and each language's share of that time, the largest first.
+    public func dictationFigures() throws -> DictationFigures {
+        let rows = try query("""
+            SELECT r.language, COUNT(*), SUM(r.duration) FROM recordings r WHERE \(Self.dictations(.all, "").clause)
+            GROUP BY r.language ORDER BY SUM(r.duration) DESC, r.language
+            """) { (Self.string($0, 0), Int(sqlite3_column_int64($0, 1)), sqlite3_column_double($0, 2)) }
+        let count = rows.reduce(0) { $0 + $1.1 }, seconds = rows.reduce(0) { $0 + $1.2 }
+        return DictationFigures(count: count, seconds: seconds,
+                                languages: rows.map { ($0.0, seconds > 0 ? $0.2 / seconds : Double($0.1) / Double(max(1, count))) })
+    }
+    /// What Dictations lists, as `recordings()` does, narrowed by `filter` and `search`.
+    private static func dictations(_ filter: DictationFilter, _ search: String) -> (clause: String, values: [Value]) {
+        var clause = "r.parent_recording_id IS NULL AND NOT EXISTS (SELECT 1 FROM accuracy_items a WHERE a.recording_id = r.id)"
+        switch filter {
+        case .all: break
+        case .check: clause += " AND r.to_check IS NOT NULL"
+        case .leftOut: clause += " AND r.use != '\(Use.training.rawValue)'"
+        }
+        guard !search.isEmpty else { return (clause, []) }
+        return (clause + " AND (fennec_contains((\(newestFinal("text", of: "r.id"))), ?) OR fennec_contains(r.target_name, ?))", [.text(search), .text(search)])
+    }
+    private func recordings(where filter: String, _ values: [Value] = [], page: (limit: Int, offset: Int)? = nil) throws -> [Recording] {
         try query("""
             SELECT r.id, r.path, r.created_at, d.name, r.target_name, r.status, r.duration,
                 COALESCE((\(Self.newestFinal("text", of: "r.id"))),
@@ -62,8 +94,8 @@ extension Store {
                 r.to_check, (SELECT c.text FROM finals f JOIN consolidations c ON c.id = f.consolidation_id WHERE f.recording_id = r.id ORDER BY f.id DESC LIMIT 1), r.language
             FROM recordings r JOIN devices d ON d.uid = r.device_uid
             WHERE \(filter)
-            ORDER BY r.created_at DESC, r.rowid DESC
-            """, [.text(Self.trainingSpeech)] + values) { row in
+            ORDER BY r.created_at DESC, r.rowid DESC\(page == nil ? "" : " LIMIT ? OFFSET ?")
+            """, [.text(Self.trainingSpeech)] + values + (page.map { [.integer(Int64($0.limit)), .integer(Int64($0.offset))] } ?? [])) { row in
             Recording(id: Self.string(row, 0), path: Self.string(row, 1), createdAt: Self.string(row, 2),
                       microphone: Self.string(row, 3), targetName: Self.string(row, 4), status: Recording.Status(rawValue: Self.string(row, 5)) ?? .unreviewed,
                       duration: sqlite3_column_double(row, 6), finalText: Self.optionalString(row, 7), error: Self.optionalString(row, 8), outcome: Self.optionalString(row, 9), parentID: Self.optionalString(row, 10),

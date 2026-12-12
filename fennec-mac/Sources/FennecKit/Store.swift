@@ -60,11 +60,26 @@ public struct Recording: Identifiable, Sendable {
         default: "Not reviewed yet. The recording is kept."
         }
     }
-    /// The words the speaker changed in the guess shown in review.
-    public var wordsFixed: Int? {
+    /// How much of the final text Fennec's guess had right: 1 less its words wrong against it, as words you had to fix
+    /// counts them (spec › Scoring), never below 0; nil with no guess to compare.
+    public var accuracy: Double? {
         guard isApproved, !isTrainingSpeech, let guess, let finalText else { return nil }
-        return Words.distance(Words.tokens(guess, normalized: true).map(\.text), Words.tokens(finalText, normalized: true).map(\.text))
+        var score = Score()
+        score.add(reference: finalText, hypothesis: guess, latency: 0)
+        return max(0, 1 - (score.wer ?? 0))
     }
+}
+
+/// Dictations' filter: every dictation, those to check, or those left out.
+public enum DictationFilter: Hashable, Sendable { case all, check, leftOut }
+
+/// Dictations' band (spec › Dictations): over every dictation, whatever is searched, filtered or shown.
+public struct DictationFigures: Sendable {
+    public let count: Int
+    public let seconds: Double
+    /// Each language's code and share of the time dictated, the largest first.
+    public let languages: [(code: String, share: Double)]
+    public init(count: Int = 0, seconds: Double = 0, languages: [(code: String, share: Double)] = []) { self.count = count; self.seconds = seconds; self.languages = languages }
 }
 
 /// What a dictation is used for, named the same everywhere (spec › Dictations). The retired `scoring` (Not for
@@ -155,6 +170,11 @@ public final class Store {
             try run("PRAGMA foreign_keys = ON")
             try run("PRAGMA journal_mode = WAL")
             try run("PRAGMA synchronous = FULL")
+            // Dictations' search: Swift's case folding, which SQLite's LIKE has only for ASCII.
+            sqlite3_create_function_v2(db, "fennec_contains", 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC, nil, { context, _, values in
+                let text = { (i: Int) in values?[i].flatMap(sqlite3_value_text).map { String(cString: $0) } ?? "" }
+                sqlite3_result_int(context, text(0).localizedCaseInsensitiveContains(text(1)) ? 1 : 0)
+            }, nil, nil, nil)
             try schema()
             try recoverDeletions()
         } catch {

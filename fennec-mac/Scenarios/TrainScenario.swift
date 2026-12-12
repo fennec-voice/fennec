@@ -145,9 +145,11 @@ final class TrainScenario: Scenario {
         search.click(); search.typeKey("a", modifierFlags: .command); search.typeKey(.delete, modifierFlags: [])
         window.radioButtons.matching(NSPredicate(format: "label BEGINSWITH %@", "To check")).firstMatch.click()
         let panel = app.dialogs["Fennec dictation"]
-        let run = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Run the models and review")).firstMatch
+        let run = window.sheets.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Run the models and review")).firstMatch
         // Turning a model on loads it (whisper.cpp, 1.6 GB); until then no model is ready.
         XCTAssert(wait(300) {
+            // The first to check is selected: ⌘E opens its sheet, which Run the models and review closes.
+            if !window.sheets.firstMatch.exists { window.typeKey("e", modifierFlags: .command) }
             guard run.waitForExistence(timeout: 5), run.isEnabled else { return false }
             run.click()
             if panel.buttons["Paste"].waitForExistence(timeout: 120) { return true }
@@ -188,12 +190,13 @@ final class TrainScenario: Scenario {
         XCTAssert(text("Connected to").waitForExistence(timeout: 20), "Connect didn't connect.")
         step("connected", of: window)
     }
-    /// Dictations: the dictation whose text has `words`, its text edited and saved.
+    /// Dictations: the dictation whose text has `words`, opened in its sheet, its text edited and saved.
     private func edit(_ words: String, to text: String) {
         find(words)
-        window.buttons["Edit the text"].click()
-        let editor = window.textViews["What you said"]
-        XCTAssert(editor.waitForExistence(timeout: 5), "Edit the text opened no editor.")
+        window.typeKey("e", modifierFlags: .command)
+        let editor = window.sheets.textViews["What you said"]
+        XCTAssert(editor.waitForExistence(timeout: 5), "⌘E opened no sheet with an editor.")
+        editor.click()
         editor.typeKey("a", modifierFlags: .command)
         editor.typeText(text)
         step("edited-\(words.replacingOccurrences(of: " ", with: "-"))", of: window)
@@ -201,7 +204,7 @@ final class TrainScenario: Scenario {
     }
     private func delete(_ words: String) {
         find(words)
-        window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Delete…")).firstMatch.click()
+        window.typeKey(.delete, modifierFlags: .command)
         XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 5), "Delete… didn't ask.")
         step("delete", of: window)
         app.typeKey("d", modifierFlags: .command)

@@ -45,7 +45,7 @@ MacWhisper, Wispr Flow, Raycast, Alfred, Grammarly, macOS 26 Spotlight).
 | 5 | Corrections | Marked words walked with Tab; readings picked with ⇥ (keep) and ⌘1–⌘9; the highlighted reading previews in the text | Alfred, Grammarly |
 | 6 | Windows | One Fennec window: Home, Dictations, Models, Tuning (each tune a card), Training (with the server sessions' cards), Fennec Service, Settings; wizards for Setup, Tune and Record training speech | Superwhisper, MacWhisper |
 | 7 | Model list | One table: in use on top, the combining row, then folded cloud and local groups; Lab column; search | |
-| 8 | Dictations | List and detail side by side | Raycast, MacWhisper |
+| 8 | Dictations | A band of figures over one dense table grouped by day; one dictation edited in a sheet | Finder, Mail |
 | 9 | Look | Native macOS 26, light and dark | MacWhisper |
 | 10 | Accent | Fennec amber | |
 | 11 | Review text | SF Pro, 22 pt by default, with a Text size setting | |
@@ -103,6 +103,7 @@ uses the system's sizes:
 | Panel status ("Listening 0:12") | 15 pt semibold, monospaced digits |
 | Window section title ("Models") | 22 pt semibold |
 | Card title ("Worth doing next", To check question) | 17 pt semibold |
+| Dictations' band figures | 17 pt semibold, monospaced digits |
 | Words you had to fix on Home | 32 pt semibold, monospaced digits |
 | Model chip name, buttons, window body | 13 pt (system body) |
 | Sources, tags, meta lines | 11 pt, secondary label colour |
@@ -122,8 +123,8 @@ uses the system's sizes:
   group, 24 pt between groups.
 - **Chips:** two columns, 32 pt tall, 8 pt gap.
 - **Choice rows:** 40 pt tall at M, growing with Text size.
-- **Fennec window:** 1000 × 680 pt, at least 1000 × 600. Sidebar 200 pt,
-  Dictations list 300 pt.
+- **Fennec window:** 1000 × 680 pt, at least 1000 × 600. Sidebar 200 pt.
+  Dictations' rows about 24 pt; its sheet 640 pt wide.
 - **Setup and wizard windows:** 880 × 720 pt, with a step bar, the title,
   Back bottom left and one default button bottom right.
 
@@ -240,13 +241,18 @@ Used in Dictations and in the panel's What each model heard.
 ### To check
 
 The question card has a 1.5 pt `warning` inner border, the warning glyph,
-the 17 pt question with its ⓘ, and how many are left. In the list, a flagged
-row says To check with the warning glyph instead of its status.
+the 17 pt question with its ⓘ, and how many are left. It sits at the top of
+the dictation's sheet, its answers inside it. In the table, a flagged row
+has the warning glyph before its text.
 
 ### Uses
 
-For training and Left out are one segmented control, named the same
-everywhere, with an ⓘ that explains both and their keys.
+For training and Left out are named the same everywhere. In Dictations'
+table and sheet they are a checkbox: ticked For training, unticked Left
+out; a dictation not heard as English reads For training later, as its
+label and help. For several selected dictations they are one segmented
+control in the table's bottom bar, with an ⓘ that explains both and their
+keys.
 
 ### Voice test
 
@@ -282,9 +288,24 @@ anywhere.
   - The figure is always shown, so the bar never stands alone. Then the
     count of dictations in secondary digits, and an outlined "early" tag
     under 30.
+- **Accuracy bar** (Dictations): after the figure, 6 pt tall, accent on a
+  `separator` track, empty at 70% and full at 100%; "—" with no guess to
+  compare.
 - **Lab:** its own column after the model's name, 11 pt secondary.
 - **Rows:** 40 pt tall; a selected row is on `accentSoft` and opens its
-  details under it.
+  details under it. Dictations' rows are the exception: dense, about 24 pt,
+  on one line, under day headings in 11 pt semibold secondary, with column
+  headings in 11 pt secondary. A left-out row reads in the secondary colour.
+
+### Band of figures
+
+Over Dictations' table, with no box, aligned with the table's edges. Each
+figure is an 11 pt secondary label over a 17 pt semibold figure with
+monospaced digits. With more than one language, each one's share of the
+time dictated is a label ("English 88%", its figure semibold) over one 6 pt
+bar split by share, 2 pt apart: accent for the largest, `tertiaryLabelColor`
+for the others. The labels are always there, so the bar never stands alone.
+No graphs.
 
 ### Menu bar icon
 
