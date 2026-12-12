@@ -596,7 +596,10 @@ table; a dictation is edited in a sheet.
   **Cancel** ↩ is the default and **Delete** ⌘D is destructive. It removes the
   audio files and every row about them; devices and exported folders are
   kept.
-- **Empty:** Ruby and "Nothing dictated yet".
+- **Empty:** Ruby and "Nothing dictated yet" with no dictation at all;
+  otherwise "No dictation contains “…”." for a search with no match,
+  "Nothing left to check." in To check and "No dictations here." in Left
+  out.
 
 <a id="to-check"></a>**To check** is how past dictations are managed. A
 dictation is flagged only when:
