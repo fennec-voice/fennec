@@ -41,6 +41,15 @@ public struct Recording: Identifiable, Sendable {
     public var isTrainingSpeech = false
     /// What it was last heard as: an ISO 639-1 code, or Mixed (spec › Languages).
     public var language = Language.english
+    /// Whether Dictations shows it for `filter` and `search`: in its text or the app it went to, ignoring case.
+    public func matches(_ filter: DictationFilter, search: String) -> Bool {
+        switch filter {
+        case .all: break
+        case .check: if toCheck == nil { return false }
+        case .leftOut: if use != .leftOut { return false }
+        }
+        return search.isEmpty || (finalText ?? "").localizedCaseInsensitiveContains(search) || targetName.localizedCaseInsensitiveContains(search)
+    }
     /// An approved dictation (pasted or copied) or training speech: the speaker's final text is its reference.
     public var isApproved: Bool { status == .approved && finalText != nil && parentID == nil }
     /// Trained on: approved, For training, not to check and heard as English; one not heard as English waits for training
@@ -74,13 +83,20 @@ public struct Recording: Identifiable, Sendable {
 /// Dictations' filter: every dictation, those to check, or those left out.
 public enum DictationFilter: Hashable, Sendable { case all, check, leftOut }
 
-/// Dictations' band (spec › Dictations): over every dictation, whatever is searched, filtered or shown.
+/// Dictations' band (spec › Dictations): over every dictation, whatever is searched, filtered or shown; training speech
+/// isn't a dictation.
 public struct DictationFigures: Sendable {
     public let count: Int
     public let seconds: Double
-    /// Each language's code and share of the time dictated, the largest first.
+    /// Each language's code and share of the time dictated, the largest first; none with no time.
     public let languages: [(code: String, share: Double)]
-    public init(count: Int = 0, seconds: Double = 0, languages: [(code: String, share: Double)] = []) { self.count = count; self.seconds = seconds; self.languages = languages }
+    public init(_ recordings: [Recording] = []) {
+        let dictations = recordings.filter { !$0.isTrainingSpeech }
+        let total = dictations.reduce(0) { $0 + $1.duration }
+        let byLanguage = Dictionary(grouping: dictations, by: \.language).mapValues { $0.reduce(0) { $0 + $1.duration } }
+        count = dictations.count; seconds = total
+        languages = total > 0 ? byLanguage.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { ($0.key, $0.value / total) } : []
+    }
 }
 
 /// What a dictation is used for, named the same everywhere (spec › Dictations). The retired `scoring` (Not for
@@ -171,11 +187,6 @@ public final class Store {
             try run("PRAGMA foreign_keys = ON")
             try run("PRAGMA journal_mode = WAL")
             try run("PRAGMA synchronous = FULL")
-            // Dictations' search: Swift's case folding, which SQLite's LIKE has only for ASCII.
-            sqlite3_create_function_v2(db, "fennec_contains", 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC, nil, { context, _, values in
-                let text = { (i: Int) in values?[i].flatMap(sqlite3_value_text).map { String(cString: $0) } ?? "" }
-                sqlite3_result_int(context, text(0).localizedCaseInsensitiveContains(text(1)) ? 1 : 0)
-            }, nil, nil, nil)
             try schema()
             try recoverDeletions()
         } catch {

@@ -31,9 +31,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
 - `Sources/FennecKit/`: the library the tests exercise.
   - `Store.swift`: opening SQLite, the schema and its migrations, the query
     helpers and crash recovery. Its extensions: `Store+Recordings.swift`,
-    recordings (with their use, To check flag and language), Dictations' pages
-    (filtered and searched in SQL), counts and band, transcripts, finals and
-    older corrections; `Store+Scoring.swift`, results, scores, words you had
+    recordings (with their use, To check flag and language), transcripts,
+    finals (Dictations' Save among them) and older corrections; `Store+Scoring.swift`, results, scores, words you had
     to fix, the test sets (each in its language) and the speaker's models' held-out dictations; `Store+Export.swift`, the export, deletion and
     its journal; `Store+Server.swift`, a Fennec server session's takes and
     their versions, its uploads and the takes to withdraw, applying its
@@ -139,7 +138,7 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     the session: Start, sending, reading it, pulling fixes, the speaker's
     downloads, Finish, Delete now, and the cards.
   - `DictationsView.swift`: Dictations: the band of figures, the table
-    loaded in batches, the edit sheet with To check's question, the player,
+    shown in batches, the edit sheet with To check's question, the player,
     error marks and the Delete sheet.
   - `ModelsView.swift`: Models: the table, row details, the Swift Charts
     chart and the combining prompt editor.

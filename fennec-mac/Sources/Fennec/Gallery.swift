@@ -381,7 +381,7 @@ enum Gallery {
                     if let sheet, let take = app.history.first(where: { $0.id == sheet }) {
                         Color.black.opacity(0.2)
                         DictationSheet(take: take, dictation: app, left: app.history.count { $0.toCheck != nil }, position: app.history.firstIndex { $0.id == sheet }.map { ($0, app.history.count) },
-                                       step: { _ in }, answered: {}, later: {}, close: {}, failed: { _ in }, draft: editing ? take.finalText : nil, heardOpen: heardOpen)
+                                       step: { _ in }, answered: {}, later: {}, close: {}, failed: { _ in }, editing: editing, heardOpen: heardOpen)
                             .background { RoundedRectangle(cornerRadius: Radius.textField).fill(Color(nsColor: .windowBackgroundColor)).shadow(radius: 20) }
                     }
                 }.frame(width: 1_000, height: 680))

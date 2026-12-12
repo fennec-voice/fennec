@@ -98,7 +98,7 @@ private let heard: [(model: String, text: String)] = [
     #expect(throws: (any Error).self) { _ = try f.store.approve(recordingID: take.id, consolidationID: guess, text: "x", marks: wrong) }
     _ = try f.store.approve(recordingID: take.id, consolidationID: guess, text: "Can we move the physio appointment to fry up at half past ten?", marks: marks)
     #expect(try f.store.marks(take.id) == marks)
-    try f.store.editFinal(recordingID: take.id, text: "Can we move the physio appointment to Friday at half past ten?")
+    try f.store.saveDictation(take.id, from: "Can we move the physio appointment to fry up at half past ten?", text: "Can we move the physio appointment to Friday at half past ten?", use: nil)
     #expect(try f.store.marks(take.id) == marks)
 
     // A final from before Design 2.0 holds its guess-again and say-it-again requests in `edits`; it still loads.

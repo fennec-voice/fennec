@@ -486,6 +486,11 @@ extension View {
     }
 }
 func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
+/// A length of speech to the nearest minute, at least one: "9 h 40 min", "12 min".
+func timeSpan(_ seconds: Double) -> String {
+    let minutes = max(1, Int((seconds / 60).rounded())), hours = minutes / 60
+    return hours > 0 ? "\(hours) h \(minutes % 60) min" : "\(minutes) min"
+}
 func percent(_ value: Double?) -> String { value.map { scorePercent($0*100) } ?? "—" }
 /// A score already on 0 to 100, as "91.4%".
 func scorePercent(_ value: Double) -> String { String(format: "%.1f%%", value) }

@@ -66,7 +66,7 @@ struct TrainingView: View {
             Button("Start training on your server") {}.buttonStyle(FennecButtonStyle()).disabled(true)
         } else {
             let ready = train.sendable
-            Text(ready.count == 0 ? "Nothing to send" : "\(ready.count.formatted()) dictation\(ready.count == 1 ? "" : "s") · \(length(ready.seconds))")
+            Text(ready.count == 0 ? "Nothing to send" : "\(ready.count.formatted()) dictation\(ready.count == 1 ? "" : "s") · \(timeSpan(ready.seconds))")
                 .font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
             if let trouble = train.trouble { StatusLine(kind: .warning, text: trouble) }
             Spacer(minLength: 0)
@@ -360,10 +360,6 @@ func notYet(_ session: ServerSession) -> String {
     return ListFormatter.localizedString(byJoining: parts) + (session.uncollected == 1 ? " isn’t" : " aren’t") + " in Fennec yet."
 }
 /// "9 h 40 min", "12 min", or "1 min" for less.
-private func length(_ seconds: Double) -> String {
-    let minutes = max(1, Int((seconds / 60).rounded())), hours = minutes / 60
-    return hours > 0 ? "\(hours) h \(minutes % 60) min" : "\(minutes) min"
-}
 /// The base models the server trains, named as the catalog names them.
 func baseName(_ base: String) -> String {
     ["whisper-large-v3-turbo": "Whisper large-v3-turbo", "whisper-large-v3": "Whisper large-v3", "voxtral-mini-3b": "Voxtral Mini 3B"][base] ?? base

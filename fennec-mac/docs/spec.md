@@ -535,12 +535,12 @@ table; a dictation is edited in a sheet.
 
 - **Header:** the title, **All**, **To check** (with its count) and
   **Left out**, and a search field. The filter and the search (the text or
-  the app, ignoring case) cover every dictation, not only those loaded.
+  the app, ignoring case) cover every dictation, not only those shown.
 - **Band:** over the table, with no box, aligned with its edges: **Time
   dictated** ("9 h 40 min") and **Dictations** (the count), then each
   language's share of the time dictated ("English 88%", "Bulgarian 12%")
   over one bar split by share. The figures cover every dictation, whatever
-  is searched, filtered or loaded; training speech is in the table but not
+  is searched, filtered or shown; training speech is in the table but not
   in the band. With one language, or no time recorded, the shares are not
   shown; with one language neither is the table's Language column.
 - **Table:** rows grouped by day under "Today", "Yesterday", then the date,
@@ -552,10 +552,10 @@ table; a dictation is edited in a sheet.
   70% and full at 100%; "—" with no guess to compare. A dictation to check
   has the warning glyph before its text; recovered, failed and cancelled
   recordings say what was kept there instead. A left-out row reads in the
-  secondary colour. Rows load 200 at a time, by themselves as the table
-  scrolls to its end until 600 are loaded; then a last row says "600 of
-  3,214 shown" with **Load more**, which loads the next 200. Accuracy is
-  worked out only for the rows loaded. Several rows can be selected.
+  secondary colour. Rows show 200 at a time, more by themselves as the table
+  scrolls to its end until 600 show; then a last row says "600 of
+  3,214 shown" with **Load more**, which shows the next 200. Accuracy is
+  worked out only for the rows shown. Several rows can be selected.
 - **Bottom bar:** "N left out", which shows them. With several rows
   selected, their count, one segmented control that sets their use and
   **Delete N…** ⌘⌫. While Space plays a recording, **Stop** Space.
@@ -2182,7 +2182,7 @@ keys or displays they name.
 - [ ] Editing a final text in Dictations adds a final that becomes the reference; earlier finals are kept.
 - [ ] Cancelled dictations appear in Dictations but are never scored.
 - [ ] Dictations' band shows the time dictated, the count and, with more than one language, each one's share, over every dictation but training speech whatever is searched or filtered; with one language neither the shares nor the Language column show, and with no time recorded no shares show.
-- [ ] Dictations loads 200 rows at a time, by itself up to 600, then with Load more; search and the filters find dictations not yet loaded, and with thousands of dictations the table opens and scrolls without a wait.
+- [ ] Dictations shows 200 rows at a time, more by itself up to 600, then with Load more; search and the filters find dictations not yet shown, and with thousands of dictations the table opens and scrolls without a wait.
 - [ ] A row's accuracy is 100% less the words wrong of Fennec's guess against the final text, "—" with no guess; its checkbox sets the use; ↩, a double-click or ⌘E opens its sheet, whose ‹ › follow the table's order and filter, and Save ⌘↩ keeps the text and the use.
 - [ ] VoiceOver reads a row's checkbox as For training (or For training later), a To check row as to check, and the accuracy as a percentage; the table is usable with the keyboard alone.
 
