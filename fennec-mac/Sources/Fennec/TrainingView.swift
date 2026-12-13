@@ -325,7 +325,7 @@ private struct PastSession: View {
             ForEach(card.models, id: \.self) { id in
                 HStack(spacing: Spacing.s) {
                     if let model = models.catalog.first(where: { $0.id == id }) {
-                        Text(model.name).font(.system(size: 15))
+                        ModelName(model).font(.system(size: 15))
                         Spacer()
                         if !models.enabled.contains(id) { Button("Turn on") { train.turnOn(id) }.buttonStyle(FennecButtonStyle()) }
                         else { StatusLine(kind: .done, text: "In use").font(.system(size: 13)) }

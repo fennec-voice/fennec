@@ -311,23 +311,18 @@ struct WordsWrongBar: View {
     /// nil for a score on a fixed set, such as a model's held-out takes: no count and never early.
     let count: Int?
     var combined = false
-    /// Test-set phrases are never early.
-    var early = true
     var barWidth: CGFloat = 96
-    /// In a table, the count sits at the column's end, under its header.
-    var countAtEnd = false
     var body: some View {
         HStack(spacing: Spacing.s) {
             Text(percent(value)).fontWeight(combined ? .semibold : .regular).monospacedDigit()
             Capsule().fill(Color(nsColor: .separatorColor)).frame(width: barWidth, height: 6)
                 .overlay(alignment: .leading) { Capsule().fill(Palette.accent).frame(width: barWidth * clamp(value / 0.3)) }
-            if countAtEnd { Spacer(minLength: 0) }
             if let count { Text("\(count)").font(.meta).foregroundStyle(Palette.secondaryLabel).monospacedDigit() }
-            if early, let count, count < Score.trusted {
+            if let count, count < Score.trusted {
                 Text("early").font(.meta).padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: Radius.keyCap).strokeBorder(Palette.secondaryLabel))
             }
         }.accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(percent(value)) of words wrong" + (count.map { " over \($0) dictation\($0 == 1 ? "" : "s")\(early && $0 < Score.trusted ? ", early: too few to trust" : "")" } ?? ""))
+            .accessibilityLabel("\(percent(value)) of words wrong" + (count.map { " over \($0) dictation\($0 == 1 ? "" : "s")\($0 < Score.trusted ? ", early: too few to trust" : "")" } ?? ""))
     }
 }
 func clamp(_ value: Double) -> Double { value.isFinite ? max(0, min(1, value)) : 0 }
@@ -408,6 +403,21 @@ private struct AlertElement: NSViewRepresentable {
 /// "Yours", after the name of the speaker's own model.
 struct YoursBadge: View {
     var body: some View { Text("Yours").font(.meta.weight(.semibold)).padding(.horizontal, 5).background(Palette.accentSoft, in: .rect(cornerRadius: Radius.keyCap)) }
+}
+/// A model's name with its lab above it, 11 pt secondary (style guide › Model names). The name takes the font set on it.
+struct ModelName<Name: View>: View {
+    let lab: String?
+    let name: Name
+    init(lab: String?, @ViewBuilder name: () -> Name) { self.lab = lab; self.name = name() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let lab, !lab.isEmpty { Text(lab).font(.meta).foregroundStyle(Palette.secondaryLabel).lineLimit(1) }
+            name
+        }
+    }
+}
+extension ModelName where Name == Text {
+    init(_ model: Model) { self.init(lab: model.labName) { Text(model.name) } }
 }
 /// A radio card for a choice between a few options, as in Setup's Your model.
 struct OptionCard: View {

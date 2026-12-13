@@ -407,20 +407,22 @@ enum Gallery {
         ]
     }
     /// Models on the Design 2.0 prototype's example models: four in use compared on 61 dictations since
-    /// the speaker's Fennec v1 (some held out from its training), others tried on 24, a download in progress, and a new install scored on 23 test phrases.
+    /// the speaker's Fennec v1 (some held out from its training), others tried on 24, a download in progress, two finished
+    /// English tunes and a Bulgarian voice test, and a new install scored on 23 test phrases.
     /// Every transcript is made up from the bundled test phrases, each model mishearing its own share of words.
     @MainActor private static func modelsScreens() throws -> [(String, () -> AnyView)] {
         let folders = [scratch(), scratch()], roots = folders.map(\.root), defaults = folders.map(\.defaults)
-        func cloud(_ id: String, _ name: String, _ lab: String, _ price: Double) -> [String: Any] {
+        func cloud(_ id: String, _ name: String, _ lab: String, _ price: Double, bulgarian: Bool = false) -> [String: Any] {
             ["id": id, "name": name, "kind": "cloud", "provider": "fennec-gallery", "lab": lab, "pricePerMinute": price, "source": "https://openrouter.ai/models"]
+                .merging(bulgarian ? ["languages": ["en", "bg"]] : [:]) { $1 }
         }
         func local(_ id: String, _ name: String, _ lab: String, _ size: Int64, memory: Int64 = 3_000_000_000) -> [String: Any] {
             ["id": id, "name": name, "kind": "local", "runtime": "sherpa-onnx", "model": "parakeet", "lab": lab, "license": "cc-by-4.0", "memory": memory,
              "source": "https://huggingface.co/nvidia", "download": ["url": "https://example.invalid/\(id)", "bytes": size, "sha256": String(repeating: "0", count: 64), "file": id]]
         }
         let entries = try JSONDecoder().decode([Model].self, from: JSONSerialization.data(withJSONObject: [
-            cloud("scribe", "Scribe v2", "ElevenLabs", 0.0067), cloud("universal", "Universal-3.5 Pro", "AssemblyAI", 0.0045), cloud("mai", "MAI-Transcribe 2", "Microsoft", 0.006),
-            cloud("voxtral", "Voxtral Small", "Mistral", 0.003), cloud("gpt", "GPT-6 Transcribe", "OpenAI", 0.006), cloud("nova", "Nova-4", "Deepgram", 0.0043),
+            cloud("scribe", "Scribe v2", "ElevenLabs", 0.0067, bulgarian: true), cloud("universal", "Universal-3.5 Pro", "AssemblyAI", 0.0045), cloud("mai", "MAI-Transcribe 2", "Microsoft", 0.006),
+            cloud("voxtral", "Voxtral Small", "Mistral", 0.003, bulgarian: true), cloud("gpt", "GPT-6 Transcribe", "OpenAI", 0.006, bulgarian: true), cloud("nova", "Nova-4", "Deepgram", 0.0043),
             cloud("chirp", "Chirp 4", "Google", 0.016), cloud("whisper-api", "Whisper API", "OpenAI", 0.006), cloud("rev", "Reverb ASR", "Rev", 0.003),
             local("parakeet", "Parakeet TDT 1.1", "NVIDIA", 2_400_000_000), local("turbo", "Whisper large-v3 turbo", "OpenAI", 1_600_000_000),
             local("canary", "Canary 1B", "NVIDIA", 3_100_000_000), local("large", "Whisper large-v3", "OpenAI", 3_100_000_000),
@@ -462,16 +464,33 @@ enum Gallery {
             }
             try fresh.store.keepTestTake(recording.id)
         }
+        // Two finished English tunes and a Bulgarian voice test, one column each; Bulgarian has its own cloud models.
+        func standing(_ scores: [String: Double]) throws -> VoiceRanking.Standing {
+            let order = scores.keys.sorted { scores[$0]! > scores[$1]! }
+            return try JSONDecoder().decode(VoiceRanking.Standing.self, from: JSONSerialization.data(withJSONObject: [
+                "phrases": 20, "order": order, "top": Array(order.prefix(4)), "rows": scores.mapValues { ["score": $0, "failures": 0, "median": 1.4] }, "settled": true, "fill": 1.0, "floor": 50.0
+            ] as [String: Any]))
+        }
+        let taken = try dictation.store.recordings().map(\.id)
+        for (language, scores) in [(Language.english, ["scribe": 92.4, "universal": 91.1, "mai": 89.8, "voxtral": 88.0, "gpt": 86.5, "nova": 85.2]),
+                                   (Language.english, ["scribe": 93.6, "universal": 92.0, "mai": 90.7, "gpt": 88.9, "chirp": 87.3]),
+                                   ("bg", ["scribe": 88.2, "voxtral": 84.9, "gpt": 82.6])] {
+            let id = try dictation.store.createTune(language: language, source: language == Language.english ? .dictations : .voiceTest, models: Array(scores.keys))
+            for recording in taken.prefix(20) { try dictation.store.addTuneItem(id, recording: recording) }
+            try dictation.store.finishTune(id, standing: standing(scores), inUse: ["scribe", "universal", "mai"], prices: [:])
+        }
+        defaults[0].set(["bg"], forKey: DefaultsKey.languages)
+        dictation.models.useCloud(["scribe", "gpt"], for: "bg")
         for app in [dictation, fresh] {
             app.refreshHistory()
             for model in entries where model.isCloud { app.models.states[model.id] = "Ready" }
             app.models.states[own] = "Ready"
             app.models.progress["canary"] = 0.39
         }
-        func screen(_ app: Dictation, chart: Bool = false, selected: String? = nil, cloud: Bool = false, local: Bool = false, key: OpenRouterKey.Status? = nil) -> () -> AnyView {
+        func screen(_ app: Dictation, language: String = Language.english, selected: String? = nil, cloud: Bool = false, local: Bool = false, key: OpenRouterKey.Status? = nil) -> () -> AnyView {
             {
                 app.key = key
-                return AnyView(LibraryView(dictation: app, section: .models, detail: AnyView(ModelsView(dictation: app, models: app.models, chart: chart,
+                return AnyView(LibraryView(dictation: app, section: .models, detail: AnyView(ModelsView(dictation: app, models: app.models, language: language,
                                                                                                         selected: selected, cloudOpen: cloud, localOpen: local))).frame(width: 1_000, height: 680))
             }
         }
@@ -491,7 +510,8 @@ enum Gallery {
             ("window-home-permission", home(dictation, needs: [.microphone])),
             ("window-settings", settings(.works(left: 18.4))), ("window-settings-problem", settings(.rejected)),
             ("window-models", screen(dictation)), ("window-models-own", screen(dictation, selected: own)),
-            ("window-models-all", screen(dictation, selected: "parakeet", local: true)), ("window-models-chart", screen(dictation, chart: true)),
+            ("window-models-all", screen(dictation, selected: "parakeet", local: true)),
+            ("window-models-bulgarian", screen(dictation, language: "bg", cloud: true)),
             ("window-models-nokey", screen(dictation, key: .rejected)), ("window-models-new", screen(fresh))
         ]
     }
