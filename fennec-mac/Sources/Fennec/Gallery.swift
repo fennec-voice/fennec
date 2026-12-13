@@ -468,7 +468,7 @@ enum Gallery {
         func standing(_ scores: [String: Double]) throws -> VoiceRanking.Standing {
             let order = scores.keys.sorted { scores[$0]! > scores[$1]! }
             return try JSONDecoder().decode(VoiceRanking.Standing.self, from: JSONSerialization.data(withJSONObject: [
-                "phrases": 20, "order": order, "top": Array(order.prefix(4)), "rows": scores.mapValues { ["score": $0, "failures": 0] }, "settled": true, "fill": 1.0, "floor": 50.0
+                "phrases": 20, "order": order, "top": Array(order.prefix(4)), "rows": scores.mapValues { ["score": $0, "failures": 0, "median": 1.4] }, "settled": true, "fill": 1.0, "floor": 50.0
             ] as [String: Any]))
         }
         let taken = try dictation.store.recordings().map(\.id)

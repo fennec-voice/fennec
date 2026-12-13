@@ -148,10 +148,7 @@ struct NewTuneSheet: View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             Text("New tune").font(.cardTitle).accessibilityAddTraits(.isHeader)
             Picker("Language", selection: $choice.language) {
-                ForEach(dictation.languages.filter { !Language.unspaced.contains($0) }, id: \.self) { Text(Language.name($0)).tag($0) }
-                if dictation.languageChoices.contains(Language.mixed) {
-                    Text(Language.name(Language.mixed, mix: dictation.languages)).tag(Language.mixed)
-                }
+                ForEach(dictation.tunableLanguages, id: \.self) { Text(Language.name($0, mix: dictation.languages)).tag($0) }
             }.fixedSize()
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("Source").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel)

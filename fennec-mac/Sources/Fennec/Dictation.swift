@@ -189,6 +189,11 @@ final class Dictation: ObservableObject {
         let choices = languageChoices.filter { $0 != Language.mixed }
         return models.active(language, speaker: languages).filter { $0.hears(language, speaker: choices) }
     }
+    /// What New tune… and Models offer: the speaker's languages but those scoring can't rank, then their mix while Mixed
+    /// is a choice.
+    var tunableLanguages: [String] {
+        languages.filter { !Language.unspaced.contains($0) } + (languageChoices.contains(Language.mixed) ? [Language.mixed] : [])
+    }
     /// The cloud speech models the key can use; all of them before its first check.
     var speechModels: [Model] { Setup.speechModels(models.catalog, defaults: defaults) }
     func addLanguage(_ code: String) { setLanguages(languages.dropFirst() + [code]) }
@@ -262,7 +267,7 @@ final class Dictation: ObservableObject {
         refreshTunes()
         return tunes.first { $0.id == id }
     }
-    func canRun(_ id: String) -> Bool { Setup.speechModels(models.catalog, defaults: defaults).contains { $0.id == id && models.isReady($0) } }
+    func canRun(_ id: String) -> Bool { speechModels.contains { $0.id == id && models.isReady($0) } }
     /// Each model's price per minute now, for a tune's stored Results.
     func prices(_ ids: [String]) -> [String: Double] {
         Dictionary(models.catalog.compactMap { model in model.pricePerMinute.flatMap { ids.contains(model.id) ? (model.id, $0) : nil } }) { $1 }
