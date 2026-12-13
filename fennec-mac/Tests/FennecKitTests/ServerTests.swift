@@ -308,7 +308,7 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
 
         // The speaker edits in Fennec; the web's next fix was made from the version before. It wins, and the text
         // edited in Fennec stays as an earlier final.
-        try store.editFinal(recordingID: take.id, text: "Please book the physio for Thursday at ten.")
+        try store.saveDictation(take.id, from: "Please book the physio for Thursday.", text: "Please book the physio for Thursday at ten.", use: nil)
         let edited = try store.textVersions(take.id)[0]
         let next = ServerChange(id: "chg_2", takeId: take.id, baseTextVersion: "chg_1", kind: "text", text: "Please book the physio for Friday.")
         #expect(try store.apply(next, session: "ses_1"))
@@ -376,7 +376,7 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         let data = try TrainFixture(); defer { data.cleanup() }
         let take = try data.dictation([("a", "call mia")], final: "Call Mia.")
         let other = try data.dictation([("a", "send it")], final: "Send it.")
-        try data.store.editFinal(recordingID: other.id, text: "Send it now.")
+        try data.store.saveDictation(other.id, from: "Send it.", text: "Send it now.", use: nil)
         data.defaults.set("ses_1", forKey: DefaultsKey.serverSession)
         let versions = (try data.store.textVersions(take.id)[0], try data.store.textVersions(other.id)[1])
         server.with {
@@ -838,7 +838,7 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         // Approved after a fix that replaced a text edited in Fennec: the web's fix is the final reviewed.
         let open = try data.dictation([("a", "ring dad")], final: "Ring Dad.")
         let first = try store.textVersions(open.id)[0]
-        try store.editFinal(recordingID: open.id, text: "Ring Dad back.")
+        try store.saveDictation(open.id, from: "Ring Dad.", text: "Ring Dad back.", use: nil)
         #expect(try store.apply(ServerChange(id: "t4", takeId: open.id, baseTextVersion: first, kind: "text", text: "Ring Dad tonight."), session: "ses_1"))
         #expect(try store.apply(ServerChange(id: "r4", takeId: open.id, baseTextVersion: first, kind: "reviewed", textChangeId: "t4"), session: "ses_1"))
         #expect(try reviewed(open.id) && data.recording(open.id).finalText == "Ring Dad tonight.")
@@ -868,7 +868,7 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         let take = try data.dictation([("a", "call mia")], final: "Call Mia.")
         let other = try data.dictation([("a", "send it")], final: "Send it.")
         let sent = try data.store.textVersions(other.id)[0]
-        try data.store.editFinal(recordingID: other.id, text: "Send it now.")
+        try data.store.saveDictation(other.id, from: "Send it.", text: "Send it now.", use: nil)
         data.defaults.set("ses_1", forKey: DefaultsKey.serverSession)
         server.with {
             $0.session = FakeServer.session(sent: 2, arrived: 2, changes: 2)

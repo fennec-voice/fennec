@@ -41,6 +41,15 @@ public struct Recording: Identifiable, Sendable {
     public var isTrainingSpeech = false
     /// What it was last heard as: an ISO 639-1 code, or Mixed (spec › Languages).
     public var language = Language.english
+    /// Whether Dictations shows it for `filter` and `search`: in its text or the app it went to, ignoring case.
+    public func matches(_ filter: DictationFilter, search: String) -> Bool {
+        switch filter {
+        case .all: break
+        case .check: if toCheck == nil { return false }
+        case .leftOut: if use != .leftOut { return false }
+        }
+        return search.isEmpty || (finalText ?? "").localizedCaseInsensitiveContains(search) || targetName.localizedCaseInsensitiveContains(search)
+    }
     /// An approved dictation (pasted or copied) or training speech: the speaker's final text is its reference.
     public var isApproved: Bool { status == .approved && finalText != nil && parentID == nil }
     /// Trained on: approved, For training, not to check and heard as English; one not heard as English waits for training
@@ -60,10 +69,33 @@ public struct Recording: Identifiable, Sendable {
         default: "Not reviewed yet. The recording is kept."
         }
     }
-    /// The words the speaker changed in the guess shown in review.
-    public var wordsFixed: Int? {
+    /// How much of the final text Fennec's guess had right, in whole percent rounded down: 100 less its words wrong
+    /// against it, as words you had to fix counts them (spec › Scoring), never below 0; nil with no guess to compare.
+    public var accuracy: Int? {
         guard isApproved, !isTrainingSpeech, let guess, let finalText else { return nil }
-        return Words.distance(Words.tokens(guess, normalized: true).map(\.text), Words.tokens(finalText, normalized: true).map(\.text))
+        var score = Score()
+        score.add(reference: finalText, hypothesis: guess, latency: 0)
+        guard score.words > 0 else { return nil }
+        return max(0, score.words - score.errors) * 100 / score.words
+    }
+}
+
+/// Dictations' filter: every dictation, those to check, or those left out.
+public enum DictationFilter: Hashable, Sendable { case all, check, leftOut }
+
+/// Dictations' band (spec › Dictations): over every dictation, whatever is searched, filtered or shown; training speech
+/// isn't a dictation.
+public struct DictationFigures: Sendable {
+    public let count: Int
+    public let seconds: Double
+    /// Each language's code and share of the time dictated, the largest first; none with no time.
+    public let languages: [(code: String, share: Double)]
+    public init(_ recordings: [Recording] = []) {
+        let dictations = recordings.filter { !$0.isTrainingSpeech }
+        let total = dictations.reduce(0) { $0 + $1.duration }
+        let byLanguage = Dictionary(grouping: dictations, by: \.language).mapValues { $0.reduce(0) { $0 + $1.duration } }
+        count = dictations.count; seconds = total
+        languages = total > 0 ? byLanguage.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { ($0.key, $0.value / total) } : []
     }
 }
 

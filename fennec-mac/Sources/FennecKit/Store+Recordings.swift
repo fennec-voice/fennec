@@ -163,15 +163,22 @@ extension Store {
         try run("UPDATE finals SET outcome = 'pasted' WHERE id = ?", [.integer(finalID)])
     }
 
-    // Editing in Dictations adds a final like the newest one (its marks too) with the new text; earlier finals are kept.
-    // The speaker's own text answers "Is this what you said?".
-    public func editFinal(recordingID: String, text: String) throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw FennecError("The final text can’t be empty.") }
+    /// Dictations' Save, in one transaction: the text edited from `base`, the text it opened with, and the use, each
+    /// only when given. The text becomes a final like the newest one (its marks too); earlier finals are kept, and the
+    /// speaker's own text answers "Is this what you said?". A text that changed since `base` (a fix from a Fennec server)
+    /// is never written over.
+    public func saveDictation(_ id: String, from base: String, text: String?, use: Use?) throws {
+        if let text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw FennecError("The final text can’t be empty.") }
         try transaction {
-            try run("INSERT INTO finals (recording_id, text, consolidation_id, outcome, created_at, edits) "
-                    + Self.newestFinal("recording_id, ?, consolidation_id, outcome, ?, edits"), [.text(text), .text(now()), .text(recordingID)])
-            guard sqlite3_changes(db) == 1 else { throw FennecError("Only a dictation with final text can be edited.") }
-            try run("UPDATE recordings SET to_check = NULL WHERE id = ? AND to_check = 'rewrote'", [.text(recordingID)])
+            if let text {
+                guard try query(Self.newestFinal("text"), [.text(id)], row: { Self.string($0, 0) }).first == base else {
+                    throw FennecError("This text changed while you were editing it. Cancel to see the newer text, then edit again.")
+                }
+                try run("INSERT INTO finals (recording_id, text, consolidation_id, outcome, created_at, edits) "
+                        + Self.newestFinal("recording_id, ?, consolidation_id, outcome, ?, edits"), [.text(text), .text(now()), .text(id)])
+                try run("UPDATE recordings SET to_check = NULL WHERE id = ? AND to_check = 'rewrote'", [.text(id)])
+            }
+            if let use { try run("UPDATE recordings SET use = ? WHERE id = ? AND \(Self.notTestTake)", [.text(use.rawValue), .text(id)]) }
         }
     }
 

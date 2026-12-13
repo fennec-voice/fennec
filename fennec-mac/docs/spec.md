@@ -529,46 +529,76 @@ Is it working, what's next, and how a dictation is made right now.
 
 #### Dictations
 
-Everything said, and the place to keep the corrected text right. A list and
-its detail side by side.
+Everything said, and the place to keep the corrected text right. One dense
+table; a dictation is edited in a sheet.
 
-- **List:** a search field and **All**, **To check** (with its count) and
-  **Left out**. Each row: when and the app it went to, the duration, the
-  final text, and the status (Pasted, Copied, Kept for training speech,
-  Recovered, Failed when no model succeeded on an unreviewed recording,
-  Cancelled) with the words fixed and its use, only what sets it apart: a
-  pasted dictation for training with no word fixed has no status line; a
-  dictation to check says To check instead. Recovered, failed and cancelled rows say what was kept. A
-  line at the bottom counts all dictations and links the ones left out as a
-  filter. Several rows can be selected.
+- **Header:** the title, **All**, **To check** (with its count) and
+  **Left out**, and a search field. The filter and the search (the text or
+  the app, ignoring case) cover every dictation, not only those shown.
+- **Band:** over the table, with no box, aligned with its edges: **Time
+  dictated** ("9 h 40 min") and **Dictations** (the count), then each
+  language's share of the time dictated ("English 88%", "Bulgarian 12%")
+  over one bar split by share. The figures cover every dictation, whatever
+  is searched, filtered or shown; training speech is in the table but not
+  in the band. With one language, or no time recorded, the shares are not
+  shown; with one language neither is the table's Language column.
+- **Table:** rows grouped by day under "Today", "Yesterday", then the date,
+  newest first. Each row: a checkbox (ticked For training, unticked Left out;
+  a click sets the use as ⌘L does), the time, the app it went to, the
+  language (EN, BG), the beginning of the text on one line, and the
+  accuracy: Fennec's guess against the final text, 100% less its words
+  wrong as [words you had to fix](#scoring) counts them, with a bar empty at
+  70% and full at 100%; "—" with no guess to compare. A dictation to check
+  has the warning glyph before its text; recovered, failed and cancelled
+  recordings say what was kept there instead. A left-out row reads in the
+  secondary colour. Rows show 200 at a time, more by themselves as the table
+  scrolls to its end until 600 show; then a last row says "600 of
+  3,214 shown" with **Load more**, which shows the next 200. Accuracy is
+  worked out only for the rows shown. Several rows can be selected.
+- **Bottom bar:** "N left out", which shows them. With several rows
+  selected, their count, one segmented control that sets their use and
+  **Delete N…** ⌘⌫. While Space plays a recording, **Stop** Space.
+- **Keys:** ↩ or a double-click opens the selected dictation in the sheet,
+  as does ⌘E; Space plays its recording as recorded; ⌘L and ⌘⌫ as below.
 - **Use.** Every dictation has one of two uses, named the same everywhere:
   **For training** (trained on, and scores the models) and **Left out**
   (neither, but kept). Pasted dictations start For training. One not heard as English
-  ([Languages](#languages)) reads **For training later** instead and,
+  ([Languages](#languages)) reads **For training later** instead (its
+  checkbox ticked, with that as its help) and,
   until training hears other languages, is treated as Left out everywhere:
   never scored, used in Tune, exported, sent to a Fennec server or counted
   in the speech for training. ⌘L leaves
   the selection out, or puts it back For training when all of it is already
-  left out. With several selected, one segmented control sets all of them,
-  next to **Delete N…**.
-- **Detail:** the time, app, duration and status with **Delete…** ⌘⌫; one
-  player (**Play** Space, a position slider and the time) that plays the
-  recording as recorded; **What you said** with **Edit the text** ⌘E;
-  **Use this dictation**; **What each model heard**, starting with Fennec's
-  guess when the final text differs from it, each with its errors marked against the final text and its words
-  wrong; and **What you changed**: the marked words looked at and the readings
-  picked. Editing says to play the recording and make the text match it word
-  for word, offers **Start from Fennec's guess** ⌘G, and saves with ⌘↩ (a new
-  final; the earlier text is kept) or cancels with Esc. A recovered, failed or
-  cancelled recording offers **Run the models and review**, which reviews it in
-  the panel, where approving copies the text. Training speech shows the
+  left out.
+- **The sheet** (on the Fennec window): the time, app, language and
+  duration, with ‹ › and where it is ("2 of 214") to step through the
+  table's dictations in its order and filter without closing (⌘[ and ⌘],
+  off while the text has unsaved changes); one player (**Play** Space, a
+  position slider and the time) that plays the recording as recorded; the
+  text, directly editable, with **Start from Fennec's guess** ⌘G; and,
+  folded, **What each model heard**, starting with Fennec's guess when the
+  final text differs from it, each with its errors marked against the final
+  text and its words wrong, then **What you changed**: the marked words
+  looked at and the readings picked. Its footer has the **For training**
+  checkbox on the left, and **Cancel** Esc and **Save** ⌘↩ (primary) on
+  the right. Save writes only what the person changed, together or not at
+  all: the text as a new final (the earlier text is kept) and the use, and
+  closes the sheet. A text or use that changes underneath (a fix from a
+  Fennec server) shows in the sheet unless the person already changed it;
+  an edit is never saved over a newer text they haven't seen, and Save says
+  so instead. A recovered, failed or cancelled
+  recording offers **Run the models and review**, which reviews it in the
+  panel, where approving copies the text. Training speech shows the
   sentence, with no guess and no models.
-- **Delete…** asks "Delete this dictation?" (or "Delete 3 dictations?"):
+- **Delete…** ⌘⌫ (or the row's menu) asks "Delete this dictation?" (or "Delete 3 dictations?"):
   "This can't be undone. Folders you already exported are not touched."
   **Cancel** ↩ is the default and **Delete** ⌘D is destructive. It removes the
   audio files and every row about them; devices and exported folders are
   kept.
-- **Empty:** Ruby and "Nothing dictated yet".
+- **Empty:** Ruby and "Nothing dictated yet" with no dictation at all;
+  otherwise "No dictation contains “…”." for a search with no match,
+  "Nothing left to check." in To check and "No dictations here." in Left
+  out.
 
 <a id="to-check"></a>**To check** is how past dictations are managed. A
 dictation is flagged only when:
@@ -582,11 +612,15 @@ dictation is flagged only when:
   never reviewed") or failed because no model answered ("No model answered",
   with why), with **Run the models and review** ⌘↩ and **Later** Esc.
 
-The thresholds are constants in code. One question shows at a time, with
-how many are left; answering opens the next. A flagged dictation is held out
+The thresholds are constants in code. The question shows at the top of the
+dictation's sheet, with how many are left; while "Is this what you said?"
+waits, the text reads only, and **Edit the text** ⌘E makes it editable,
+with Cancel going back to the question and Save answering it. Answering
+opens the next question in the same sheet; Later leaves this one, still
+to check, for the next; with none left the sheet closes. A flagged dictation is held out
 of training and scoring until answered, and the speaker's text is never
 replaced unless they choose to. Every shortcut that changes training data
-needs ⌘. The list's use and To check shortcuts (⌘L, ⌘↩ on a question)
+needs ⌘. The table's use shortcut (⌘L) and To check's (⌘↩ on a question)
 never fire while a text field has the focus; the text editor's own **Save**
 ⌘↩ and **Cancel** Esc do.
 
@@ -1162,7 +1196,7 @@ aside as cancelled, keeping its audio, and deletes that final and
 consolidation. It runs
 no models, joins no accuracy set (not even Dictations), and counts in the
 speech for training but not in the dictations. Dictations lists it with
-status Kept; exports include it as a dictation with no transcriptions. A
+no accuracy; exports include it as a dictation with no transcriptions. A
 take cut off by a crash is recovered as cancelled. A sentence is kept in
 this round once it has more kept takes than the least-read sentence; once
 every sentence has one, a new round starts (or **Record another round…**
@@ -1228,7 +1262,7 @@ it was before languages.
   Mixed's models that hear every choice and can be sent no language, with
   none. The others don't
   run and have no chip. Each answer is stored with the language it was
-  asked as, and a dictation's guess, detail, scores, export and Fennec
+  asked as, and a dictation's guess, sheet, scores, export and Fennec
   server session use only the answers asked in its language: those of a
   hearing again that was stopped or failed stay stored, unused.
 - **English only for now.** A dictation not heard as English is kept, played
@@ -1960,7 +1994,7 @@ table of the store. A review with marked words shows what each model
 heard, then Tab walks the marks, picking readings closer to the test-set
 phrase that was said and typing whatever still differs. One dictation is
 cancelled while listening. Then the
-window: Home, Dictations with a dictation's detail and editing, Models as a
+window: Home, Dictations with a dictation's sheet and editing, Models as a
 table and a chart, and Settings to its end. `--phrases` is the number of
 dictations, 3 by default.
 
@@ -2122,7 +2156,7 @@ keys or displays they name.
 - [ ] A dictation not heard as English reads For training later in Dictations and is in no score, tune, export, Fennec server session or speech for training.
 - [ ] The gallery draws Listening with the segmented control and Review with the pop-up button; VoiceOver reads the control as Dictation language with its selection.
 - [ ] Live, with the owner's voice: with Bulgarian added and the dictation language English, English dictations are heard exactly as before; a Bulgarian and a mixed dictation heard as English come out right after hearing them again as Bulgarian and as Mixed.
-- [ ] An English dictation heard again as Bulgarian, then Esc or a new guess, then Paste: its scores, detail, export and a Fennec server session use only the answers asked in the language it was pasted as.
+- [ ] An English dictation heard again as Bulgarian, then Esc or a new guess, then Paste: its scores, sheet, export and a Fennec server session use only the answers asked in the language it was pasted as.
 
 ### Review
 
@@ -2171,11 +2205,15 @@ keys or displays they name.
 - [ ] Home shows the models in use, the combining model, words you had to fix and the speech for training; a problem shows as a problem card with its fix, a suggestion as Worth doing next with Not now, and never both alike.
 - [ ] The menu bar badge shows only for problems; the menu shows Needs you or Worth doing next, Copy Last Dictation, Open Fennec, Dictations, Tuning and Settings….
 - [ ] Tune is suggested after 20 dictations since the last finished tune on past dictations (or Setup), used or not, and opens New tune… with English and Past dictations; Train at 30 minutes For training, then when the new minutes match the newest model's.
-- [ ] Every approved dictation appears in Dictations with one player, each model's text with errors marked against the final text, and its use.
+- [ ] Every approved dictation appears in Dictations, and its sheet has one player, each model's text with errors marked against the final text, and its use.
 - [ ] For training and Left out change exports and scores as named, for one dictation or several; ⌘L works outside text fields only.
 - [ ] To check flags only dictations the models agree are different from the text, recovered recordings and failed ones; flagged ones are held out of training and scoring until answered; the text changes only when the speaker edits it.
 - [ ] Editing a final text in Dictations adds a final that becomes the reference; earlier finals are kept.
 - [ ] Cancelled dictations appear in Dictations but are never scored.
+- [ ] Dictations' band shows the time dictated, the count and, with more than one language, each one's share, over every dictation but training speech whatever is searched or filtered; with one language neither the shares nor the Language column show, and with no time recorded no shares show.
+- [ ] Dictations shows 200 rows at a time, more by itself up to 600, then with Load more; search and the filters find dictations not yet shown, and with thousands of dictations the table opens and scrolls without a wait.
+- [ ] A row's accuracy is 100% less the words wrong of Fennec's guess against the final text, "—" with no guess; its checkbox sets the use; ↩, a double-click or ⌘E opens its sheet, whose ‹ › follow the table's order and filter, and Save ⌘↩ keeps the text and the use.
+- [ ] VoiceOver reads a row's checkbox as For training (or For training later), a To check row as to check, and the accuracy as a percentage; the table is usable with the keyboard alone.
 
 ### Wizards
 
@@ -2188,7 +2226,7 @@ keys or displays they name.
 - [ ] With two or more languages, New tune… offers their mix for a voice test; its phrases switch between the mix's languages, it ranks only the models that hear every one of them and can be sent no language, asking with none, and Use these models when mixing sets Mixed's models, used while the speaker's languages are still that mix.
 - [ ] A tune on past dictations needs 10 usable dictations, shows the cost before Start and sends nothing until then; it keeps five dictations out, a pill each, and a slow model holds up only its own; it compares only the chosen models (those in use always), never pays twice for a model on a dictation, goes on when one model fails, waits offline or without credit, stops by itself when settled, at 50 or when the dictations run out, and opens Results; Pause and closing keep every answer; Use these models turns on exactly the ticked cloud models, and Not now changes nothing.
 - [ ] Record training speech never stops on silence or advances by itself, resumes at the first sentence without a kept take in this round, Undo and Remove reject the take again, That's enough asks about an open take, and nothing is sent.
-- [ ] A kept training sentence is an approved For-training recording whose final is the sentence, listed in Dictations as Training speech with status Kept, counted in the speech for training, exported, and absent from every score; no model runs on it.
+- [ ] A kept training sentence is an approved For-training recording whose final is the sentence, listed in Dictations as Training speech with no accuracy, counted in the speech for training, exported, and absent from every score; no model runs on it.
 - [ ] Export for training… writes a folder matching the format above, changing nothing in the app's data, and Import a trained model… adds the speaker's model.
 - [ ] Fennec Service refuses an address that isn't HTTPS or this Mac, says why a server or key fails, saves nothing before Connect and the key only in the Keychain; Training's server card offers Connect… when not connected.
 - [ ] Disconnect removes the key and the address, stops sending, pulling and the expiry problem (also for work already running), asks first when something would be left behind, and connecting to the same server again carries on with the same session; Connect asks first when the session is on another server, and a key a check sent never goes to another address.

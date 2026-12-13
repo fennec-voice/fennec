@@ -1,5 +1,6 @@
 import AppKit
 import FennecKit
+import SQLite3
 import SwiftUI
 
 // MARK: Gallery
@@ -308,14 +309,17 @@ enum Gallery {
             screen("26-context-didnt-help") { withContext(.failed("This Mac is offline.")) }
         ]
     }
-    /// The Fennec window's screens on the Design 2.0 prototype's example dictations, in an empty
-    /// data folder removed afterwards. Nothing is recorded from the microphone or sent; the times are today's.
+    /// The Fennec window's screens on the Design 2.0 prototype's example dictations, in empty data folders removed
+    /// afterwards: one with an English and a Bulgarian dictation over four days, one in English alone, one empty. Nothing is
+    /// recorded from the microphone or sent.
     @MainActor private static func windowScreens() throws -> [(String, () -> AnyView)] {
-        let (root, defaults) = scratch(), roots = [root, scratch().root]
+        let (root, defaults) = scratch(), roots = [root, scratch().root, scratch().root]
         let examples = [("imported:fennec-v1", "Fennec v1", "local"), ("scribe", "Scribe v2", "cloud"), ("universal", "Universal-3.5 Pro", "cloud"), ("mai", "MAI-Transcribe 2", "cloud")]
         let entries = try JSONDecoder().decode([Model].self, from: JSONSerialization.data(withJSONObject: examples.map { ["id": $0.0, "name": $0.1, "kind": $0.2, "provider": "fennec-gallery"] }))
         func open(_ root: URL) throws -> Dictation { try Dictation(store: Store(root: root), models: Models(root: root, entries: entries, defaults: defaults, prepareAtLaunch: false), defaults: defaults) }
-        let dictation = try open(roots[0]), empty = try open(roots[1]), store = dictation.store
+        let dictation = try open(roots[0]), empty = try open(roots[1]), english = try open(roots[2])
+        /// The store the helpers below write to.
+        var store = dictation.store
         func record(_ app: String, _ seconds: Double, bundle: String = "gallery", finish: Bool = true) throws -> Recording {
             let take = try store.beginRecording(microphone: microphone, targetName: app, targetBundleID: bundle)
             let writer = try WAVWriter(destination: store.url(for: take.path), sampleRate: 16_000)
@@ -330,50 +334,76 @@ enum Gallery {
             }
         }
         func pasted(_ app: String, _ seconds: Double, _ text: String, heard texts: [String]? = nil, guess: String? = nil, use: Use = .training) throws -> String {
-            let take = try record(app, seconds), texts = texts ?? Array(repeating: text, count: examples.count), ids = try heard(take, texts)
+            let take = try record(app, seconds), texts = texts ?? Array(repeating: guess ?? text, count: examples.count), ids = try heard(take, texts)
             let consolidation = try store.addConsolidation(recordingID: take.id, inputs: ids, method: "openai", version: "consolidation-v2", result: Inference(text: guess ?? text, latency: 0.6), error: nil)
             let marks = Mark.marks(guess: guess ?? text, transcripts: zip(examples, texts).map { ($0.0, $1) }, llm: "GPT-6 Luna").map { var mark = $0; mark.outcome = .kept; return mark }
             try store.markPasted(finalID: store.approve(recordingID: take.id, consolidationID: consolidation, text: text, marks: marks))
             if use != .training { try store.setUse([take.id], use) }
             return take.id
         }
+        /// Moves a dictation `days` back, as the store has no way to: its rows group by day.
+        func backdate(_ id: String, days: Double) {
+            var db: OpaquePointer?
+            guard sqlite3_open(store.root.appendingPathComponent("fennec.db").path, &db) == SQLITE_OK else { return }
+            sqlite3_exec(db, "UPDATE recordings SET created_at = '\(ISO8601DateFormatter().string(from: Date().addingTimeInterval(-days * 86_400)))' WHERE id = '\(id)'", nil, nil, nil)
+            sqlite3_close(db)
+        }
         // Oldest first, as the prototype lists them newest first.
-        try store.markCancelled(record("Messages", 3).id)
+        let cancelled = try record("Messages", 3)
+        try store.markCancelled(cancelled.id); backdate(cancelled.id, days: 3)
         let speech = try record("Training speech", 5, bundle: Store.trainingSpeech)
-        try store.keepTrainingTake(speech.id, text: "The ferry leaves the harbour a little after seven.")
-        let out = try pasted("Mail", 15, "My account number is on the letter I sent on the third.", use: .leftOut)
-        let slack = try pasted("Slack", 6, "The build is green again, thanks for the quick fix.")
+        try store.keepTrainingTake(speech.id, text: "The ferry leaves the harbour a little after seven."); backdate(speech.id, days: 2.9)
+        let out = try pasted("Mail", 15, "My account number is on the letter I sent on the third.", use: .leftOut); backdate(out, days: 1.2)
+        let slack = try pasted("Slack", 6, "The build is green again, thanks for the quick fix.", guess: "The bill is green again, thanks for the quick fix."); backdate(slack, days: 1.1)
+        let bulgarian = try pasted("Notes", 14, "Утре в десет имам час при лекаря, след това минавам през аптеката.")
+        try store.setLanguage(bulgarian, "bg"); backdate(bulgarian, days: 1)
         let failed = try record("Mail", 11)
         _ = try heard(failed, [nil, nil, nil, nil], latency: 90)
         try store.markFailed(failed.id, error: "The cloud models timed out, and Fennec v1 couldn’t load: this Mac was short of memory.", noModelAnswered: true)
         let recovered = try record("Safari", 9, finish: false)
         try store.recover()
-        let notes = try pasted("Notes", 12, "Shopping: oat milk, two lemons, the good bread and washing-up liquid.")
+        let notes = try pasted("Notes", 12, "Shopping: oat milk, two lemons, the good bread and washing-up liquid.", guess: "Shopping: oat milk, two lemons, the good bed and washing up liquid.")
         let rewrote = try pasted("Messages", 4, "Sorry, I can’t make it tonight. Let’s do next week instead.", heard: [
             "I’ll be there around eight if the bus is on time.", "I’ll be there around eight if the bus is on time.",
             "I’ll be there round eight if the bus is on time.", "I’ll be there around eight if the boss is on time"], guess: "I’ll be there around eight if the bus is on time.")
         let mail = try pasted("Mail", 7, "Can we move the physio appointment to Friday at half past ten?", heard: [
             "Can we move the physio appointment to fry up at half past ten", "Can we move the physio appointment to fry up at half past ten?",
-            "Can we move the fizzy oh appointment to fry day at half past ten?", "Can we move the fizzy oh appointment to fry up at half passed ten?"])
-        dictation.refreshHistory(); empty.refreshHistory()
-        func window(_ dictation: Dictation, _ filter: DictationsView.Filter = .all, _ selection: [String], editing: Bool = false, deleting: Int? = nil) -> () -> AnyView {
+            "Can we move the fizzy oh appointment to fry day at half past ten?", "Can we move the fizzy oh appointment to fry up at half passed ten?"],
+            guess: "Can we move the physio appointment to fry up at half past ten?")
+        store = english.store
+        for (app, text) in [("Mail", "Thank you for the invitation, I can’t make it on the twelfth."), ("Slack", "Can we move the call to Friday afternoon?"),
+                            ("Notes", "Ideas for the talk: start with the recording from two years ago.")] { _ = try pasted(app, 9, text) }
+        for app in [dictation, empty, english] { app.refreshHistory() }
+        func window(_ app: Dictation, _ filter: DictationFilter = .all, _ selection: [String], sheet: String? = nil, heardOpen: Bool = false, editing: Bool = false,
+                    deleting: Int? = nil) -> () -> AnyView {
             {
                 AnyView(ZStack(alignment: .top) {
-                    LibraryView(dictation: dictation, section: .dictations, filter: filter, selection: Set(selection), editing: editing)
+                    LibraryView(dictation: app, section: .dictations, filter: filter, selection: Set(selection))
                     if let deleting {
                         Color.black.opacity(0.2)
-                        DeleteSheet(count: deleting, delete: {}, cancel: {}).background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: Radius.textField)).shadow(radius: 20)
+                        DeleteSheet(count: deleting, delete: {}, cancel: {}).background { RoundedRectangle(cornerRadius: Radius.textField).fill(Color(nsColor: .windowBackgroundColor)).shadow(radius: 20) }
+                    }
+                    // A sheet can't be drawn offscreen: it is drawn over the window instead.
+                    if let sheet, let take = app.history.first(where: { $0.id == sheet }) {
+                        Color.black.opacity(0.2)
+                        DictationSheet(take: take, dictation: app, left: app.history.count { $0.toCheck != nil }, position: app.history.firstIndex { $0.id == sheet }.map { ($0, app.history.count) },
+                                       step: { _ in }, answered: {}, later: {}, close: {}, failed: { _ in }, editing: editing, heardOpen: heardOpen)
+                            .background { RoundedRectangle(cornerRadius: Radius.textField).fill(Color(nsColor: .windowBackgroundColor)).shadow(radius: 20) }
                     }
                 }.frame(width: 1_000, height: 680))
             }
         }
         return [
-            ("window-dictations", window(dictation, .all, [mail])), ("window-check", window(dictation, .check, [rewrote])),
-            ("window-check-edit", window(dictation, .check, [rewrote], editing: true)),
-            ("window-dictations-out", window(dictation, .all, [out])), ("window-dictations-failed", window(dictation, .all, [failed.id])),
-            ("window-check-recovered", window(dictation, .check, [recovered.id])), ("window-dictations-delete", window(dictation, .all, [slack], deleting: 1)),
+            ("window-dictations", window(dictation, .all, [mail])), ("window-dictations-english", window(english, .all, [])),
             ("window-dictations-multi", window(dictation, .all, [mail, notes, slack])), ("window-dictations-multi-delete", window(dictation, .all, [mail, notes, slack], deleting: 3)),
-            ("window-dictations-empty", window(empty, .all, []))
+            ("window-dictations-sheet", window(dictation, .all, [mail], sheet: mail)), ("window-dictations-sheet-heard", window(dictation, .all, [mail], sheet: mail, heardOpen: true)),
+            ("window-dictations-sheet-speech", window(dictation, .all, [speech.id], sheet: speech.id)),
+            ("window-dictations-sheet-bulgarian", window(dictation, .all, [bulgarian], sheet: bulgarian)),
+            ("window-check", window(dictation, .check, [rewrote])), ("window-check-sheet", window(dictation, .check, [rewrote], sheet: rewrote)),
+            ("window-check-sheet-edit", window(dictation, .check, [rewrote], sheet: rewrote, editing: true)),
+            ("window-check-sheet-recovered", window(dictation, .check, [recovered.id], sheet: recovered.id)),
+            ("window-check-sheet-failed", window(dictation, .check, [failed.id], sheet: failed.id)),
+            ("window-dictations-delete", window(dictation, .all, [slack], deleting: 1)), ("window-dictations-empty", window(empty, .all, []))
         ]
     }
     /// Models on the Design 2.0 prototype's example models: four in use compared on 61 dictations since

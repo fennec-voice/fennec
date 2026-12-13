@@ -35,15 +35,16 @@ final class DictationScenario: Scenario {
         window.typeKey("2", modifierFlags: .command)
         XCTAssert(text("Dictations").waitForExistence(timeout: 5))
         step("dictations", of: window)
-        XCTAssert(text("Copied").exists, "Dictations shows no copied dictation.")
-        text("Copied").click()
-        step("dictation-detail", of: window)
-        let edit = window.buttons["Edit the text"]
-        if edit.waitForExistence(timeout: 5) {
-            edit.click()
-            step("dictation-editing", of: window)
-            window.typeKey(.escape, modifierFlags: [])
-        }
+        XCTAssert(text("Time dictated").exists, "Dictations shows no band.")
+        // The newest dictation is selected: ⌘E opens it in the sheet, with its text editable and what each model heard folded.
+        window.typeKey("e", modifierFlags: .command)
+        let sheet = window.sheets.firstMatch
+        XCTAssert(sheet.waitForExistence(timeout: 5), "⌘E opened no sheet.")
+        XCTAssert(sheet.textViews["What you said"].exists, "The sheet has no editor.")
+        step("dictation-sheet", of: window)
+        sheet.disclosureTriangles.firstMatch.click()
+        step("dictation-heard", of: window)
+        sheet.typeKey(.escape, modifierFlags: [])
         window.typeKey("3", modifierFlags: .command)
         XCTAssert(text("Then combined into one text").waitForExistence(timeout: 10), "Models has no combining row.")
         step("models", of: window)
