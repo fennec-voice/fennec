@@ -52,7 +52,7 @@ struct ModelsView: View {
         let on = Set(inUse.map(\.id)), newest = tunes.first?.standing?.rows
         return list.filter { hears($0) && !on.contains($0.id) }
             .map { ((models.installed($0) ? 0 : 1, -(newest?[$0.id]?.score ?? -1), heard[$0.id]?.wer ?? .infinity, $0.name), $0) }
-            .sorted { $0.0 < $1.0 }.map(\.1)
+            .sorted { $0.0 < $1.0 }.map { $0.1 }
     }
     private func runs(_ model: Model) -> Bool { models.limitations(model).isEmpty || models.installed(model) }
     /// English's models and the local ones, shared by every language, turn on as before; another language's or a mix's
@@ -174,10 +174,10 @@ struct ModelsView: View {
     }
     /// "English · Past dictations, Sat 4 Dec, 18:41, 23 dictations".
     private func title(_ tune: TuneRecord) -> String {
-        let date = finished(tune).map(dayAndTime) ?? ""
+        let date = finished(tune).map { dayAndTime($0) } ?? ""
         return "\(tuneTitle(tune)), \(date), \(tune.compared) \(tune.source == .dictations ? "dictations" : "phrases")"
     }
-    private func finished(_ tune: TuneRecord) -> Date? { tune.finishedAt.flatMap(ISO8601DateFormatter.server) }
+    private func finished(_ tune: TuneRecord) -> Date? { tune.finishedAt.flatMap { ISO8601DateFormatter.server($0) } }
     @ViewBuilder private var tuneHeaders: some View {
         if tunes.isEmpty { Text("No tunes yet").frame(width: Self.emptyWidth, alignment: .trailing) }
         ForEach(tunes) { tune in
