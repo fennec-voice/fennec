@@ -155,7 +155,7 @@ private struct ScoreRow: View {
         return place < before ? .up : place > before ? .down : nil
     }
     private func label(row: VoiceRanking.Row?, ranked: Bool, top: Bool, glyph: Glyph.Kind?) -> String {
-        var parts = [(ranked ? "\(place + 1). " : "") + name]
+        var parts = [(ranked ? "\(place + 1). " : "") + name + (lab.map { ", \($0)" } ?? "")]
         if ranked, let row {
             parts.append(scorePercent(row.score) + " of words heard right")
             if let low = row.low, let high = row.high { parts.append("likely between \(Int(low.rounded()))% and \(Int(high.rounded()))%") }

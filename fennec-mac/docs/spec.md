@@ -634,9 +634,9 @@ table.
   [New tune…](#tuning); training is on [Training](#training). A rejected key shows as a problem card above the
   table, with **Replace the key…**.
 - **Tools:** a search field over names and labs, and, with more than one
-  language, a segmented control of the languages [New tune…](#tuning)
+  language, a **Language** pop-up of the languages [New tune…](#tuning)
   offers (English first, then the mix while Mixed is a choice). The table
-  shows the chosen one's models: those in use for it
+  shows the chosen one's models: those a dictation in it goes to
   ([Languages](#languages)) and the others that hear it. **Tune…** starts
   a tune of it (past dictations for English, a voice test otherwise).
 - **Table columns:** Use, Model (the [model name](style-guide.md#model-names), its lab
@@ -645,13 +645,16 @@ table.
   its date and source ("13 Dec", "Dictations" or "Voice test", the full
   title in its help), with the words heard right it gave each model
   (semibold in its top 4, "—" when it didn't compare it; "No tunes yet"
-  before one finishes), Speed (on the speaker's dictations, over all time),
+  before one finishes), Speed (English's on the speaker's dictations, over
+  all time; another language's in its newest tune that compared the model),
   and Per minute (or **Download · 3.1 GB**, or **Cancel** while
   downloading). A window too narrow for every tune's column scrolls
   sideways.
 - **Use** on another language's or a mix's row changes its own cloud
   models (English's never change) and keeps at least one; a local model's
-  Use is shared by every language.
+  Use is shared by every language. A cloud model the key can't use is off,
+  with "Your key can't use it" under its name. Another language's details
+  leave out On your dictations, which are English's.
 - **Rows:**
   - **Transcribing every dictation** ("… in Bulgarian" with more than one
     language): the models in use for it.
@@ -828,7 +831,7 @@ none).
   - **Models:** a row per finished model, one focusable element whose
     accessible name says all of it: its name and base with the date, words
     wrong before → yours on the run's held-out takes (figures before their
-    bars, as in Models), its size, and its state with one button:
+    bars), its size, and its state with one button:
     **Download** (⌘D on the newest model Download is still to choose for); while downloading, the progress with **Cancel**, which keeps what
     arrived ("Stopped · 2.0 of 3.1 GB", and **Download** continues it; a
     stopped download never continues by itself);

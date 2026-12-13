@@ -189,6 +189,8 @@ final class Dictation: ObservableObject {
         let choices = languageChoices.filter { $0 != Language.mixed }
         return models.active(language, speaker: languages).filter { $0.hears(language, speaker: choices) }
     }
+    /// The cloud speech models the key can use; all of them before its first check.
+    var speechModels: [Model] { Setup.speechModels(models.catalog, defaults: defaults) }
     func addLanguage(_ code: String) { setLanguages(languages.dropFirst() + [code]) }
     /// Remove: its voice test closes (`languageRemoved`); its chosen models and takes are kept for when it is added again.
     func removeLanguage(_ code: String) { setLanguages(languages.dropFirst().filter { $0 != code }); languageRemoved(code) }

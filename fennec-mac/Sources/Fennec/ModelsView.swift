@@ -37,12 +37,15 @@ struct ModelsView: View {
     private var languageName: String { Language.name(shown, mix: dictation.languages) }
     /// Where this language's cloud models are kept.
     private var key: String { shown == Language.mixed ? Models.mix(dictation.languages) : shown }
-    private func hears(_ model: Model) -> Bool { model.hears(shown, speaker: dictation.languages) }
-    private var inUse: [Model] { models.active(shown, speaker: dictation.languages).filter(hears) }
+    /// Who runs on a dictation in it, as the dictation decides: Mixed's hear every language that is a choice.
+    private func hears(_ model: Model) -> Bool { model.hears(shown, speaker: dictation.languageChoices.filter { $0 != Language.mixed }) }
+    private var inUse: [Model] { dictation.models(for: shown) }
+    /// A cloud model the key can use; any before the key's first check.
+    private func allowed(_ model: Model) -> Bool { !model.isCloud || dictation.speechModels.contains(model) }
     private func isOn(_ model: Model) -> Bool { inUse.contains { $0.id == model.id } }
     /// The language's finished tunes, newest first: one column each.
     private var tunes: [TuneRecord] {
-        dictation.tunes.filter { $0.standing != nil && $0.language == shown && (shown != Language.mixed || $0.languages == dictation.languages) }
+        dictation.tunes.filter { $0.finished && $0.standing != nil && $0.language == shown && (shown != Language.mixed || $0.languages == dictation.languages) }
             .sorted { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
     }
     private func matches(_ model: Model) -> Bool { search.isEmpty || "\(model.name) \(model.labName)".localizedCaseInsensitiveContains(search) }
@@ -115,7 +118,7 @@ struct ModelsView: View {
             if languages.count > 1 {
                 Picker("Language", selection: Binding(get: { shown }, set: { language = $0 })) {
                     ForEach(languages, id: \.self) { Text(Language.name($0, mix: dictation.languages)).tag($0) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                }.pickerStyle(.menu).fixedSize()
             }
         }
     }
@@ -123,20 +126,21 @@ struct ModelsView: View {
     // MARK: Table
 
     private static let tuneWidth: CGFloat = 64, emptyWidth: CGFloat = 96
-    /// Wide enough for the name and every tune's column; a narrower window scrolls sideways.
+    /// Wide enough for the name and every tune's column; a narrower window scrolls sideways, the rows inside up and down.
     private var minWidth: CGFloat {
         let count = max(tunes.count, 1), tuneWidths = tunes.isEmpty ? Self.emptyWidth : CGFloat(count) * Self.tuneWidth
         return 36 + 200 + 92 + tuneWidths + 48 + 88 + Spacing.s * CGFloat(4 + count) + Spacing.s * 2
     }
     private var table: some View {
         GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView([.vertical, .horizontal]) {
+            ScrollView(.horizontal) {
+                ScrollViewReader { proxy in
+                    ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                         Section {
                             heading(languages.count > 1 ? "Transcribing every dictation in \(languageName)" : "Transcribing every dictation",
                                     info: tunes.isEmpty ? "No finished tune of \(languageName) yet. Tune… compares the models on your voice."
-                                        : "Words heard right in each finished tune of \(languageName), newest first. A dash: the tune didn’t compare that model. Speed is on your \(unit).")
+                                        : "Words heard right in each finished tune of \(languageName), newest first. A dash: the tune didn’t compare that model. Speed is on your \(shown == Language.english ? unit : "newest tune").")
                             ForEach(inUse.filter(matches)) { row($0, on: true) }
                             if models.memory > Int64(ProcessInfo.processInfo.physicalMemory) {
                                 StatusLine(kind: .warning, text: "The models on this Mac may not fit in memory together.").font(.system(size: 13)).padding(Spacing.s)
@@ -149,9 +153,10 @@ struct ModelsView: View {
                             if !localOff.isEmpty { group("Models on this Mac", count: localOff.count, open: $localOpen) }
                             if localOpen { more(localOff.filter(matches), all: $localAll) }
                         } header: { header }
-                    }.padding(.bottom, Spacing.l).frame(width: max(geometry.size.width, minWidth)).frame(minHeight: geometry.size.height, alignment: .top)
-                }
-                .onChange(of: selected) { _, id in if let id { withAnimation { proxy.scrollTo(id + "-details", anchor: .bottom) } } }
+                    }.padding(.bottom, Spacing.l)
+                    }
+                    .onChange(of: selected) { _, id in if let id { withAnimation { proxy.scrollTo(id + "-details", anchor: .bottom) } } }
+                }.frame(width: max(geometry.size.width, minWidth))
             }
         }
     }
@@ -170,10 +175,10 @@ struct ModelsView: View {
             price.frame(width: 88, alignment: .trailing)
         }.padding(.horizontal, Spacing.s)
     }
-    /// "English · Past dictations, 4 Dec, 23 dictations".
+    /// "English · Past dictations, 4 Dec at 18:41, 23 dictations".
     private func title(_ tune: TuneRecord) -> String {
-        let date = tune.finishedAt.flatMap { try? Date($0, strategy: .iso8601) }?.formatted(.dateTime.day().month(.abbreviated)) ?? ""
-        return "\(Language.name(tune.language, mix: tune.languages)) · \(tune.source == .dictations ? "Past dictations" : "Voice test"), \(date), \(tune.compared) \(tune.source == .dictations ? "dictations" : "phrases")"
+        let date = tune.finishedAt.flatMap { try? Date($0, strategy: .iso8601) }.map { "\($0.formatted(.dateTime.day().month(.abbreviated))) at \($0.formatted(date: .omitted, time: .shortened))" } ?? ""
+        return "\(tuneTitle(tune)), \(date), \(tune.compared) \(tune.source == .dictations ? "dictations" : "phrases")"
     }
     @ViewBuilder private var tuneHeaders: some View {
         if tunes.isEmpty { Text("No tunes yet").frame(width: Self.emptyWidth, alignment: .trailing) }
@@ -185,14 +190,13 @@ struct ModelsView: View {
         }
     }
     /// Words heard right in each tune, in its top 4 in semibold.
-    @ViewBuilder private func tuneCells(_ id: String?) -> some View {
+    @ViewBuilder private func tuneCells(_ id: String) -> some View {
         if tunes.isEmpty { Color.clear.frame(width: Self.emptyWidth, height: 1) }
         ForEach(tunes) { tune in
-            let row = id.flatMap { tune.standing?.rows[$0] }, top = id.map { tune.standing?.top.contains($0) == true } ?? false
-            Text(row.map { scorePercent($0.score) } ?? (id == nil ? "" : "—")).font(.system(size: 13, weight: top ? .semibold : .regular)).monospacedDigit()
+            let row = tune.standing?.rows[id], top = tune.standing?.top.contains(id) == true
+            Text(row.map { scorePercent($0.score) } ?? "—").font(.system(size: 13, weight: top ? .semibold : .regular)).monospacedDigit()
                 .foregroundStyle(row == nil ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary)).frame(width: Self.tuneWidth, alignment: .trailing)
                 .accessibilityLabel(row.map { "\(title(tune)): \(scorePercent($0.score)) of words heard right\(top ? ", in its top 4" : "")" } ?? "\(title(tune)): not compared")
-                .accessibilityHidden(id == nil)
         }
     }
     private func heading(_ title: String, info: String) -> some View {
@@ -223,21 +227,25 @@ struct ModelsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             Button { selected = open ? nil : model.id } label: {
                 columns(use: Toggle("Use \(model.name)", isOn: Binding(get: { isOn(model) }, set: { use(model, $0) }))
-                            .toggleStyle(.checkbox).labelsHidden().disabled((!isOn(model) && !runs(model)) || lastCloud(model)),
+                            .toggleStyle(.checkbox).labelsHidden().disabled((!isOn(model) && (!runs(model) || !allowed(model))) || lastCloud(model)),
                         name: nameCell(model),
                         place: Text(place(model)).font(.meta).foregroundStyle(Palette.secondaryLabel).lineLimit(1),
-                        tunes: tuneCells(model.id), speed: Text(score?.median.map(seconds) ?? "—").font(.system(size: 13)).monospacedDigit(),
+                        tunes: tuneCells(model.id), speed: Text(speed(model, score: score).map(seconds) ?? "—").font(.system(size: 13)).monospacedDigit(),
                         price: priceCell(model))
                     .frame(minHeight: 44).contentShape(.rect)
                     .background(open ? AnyShapeStyle(Palette.accentSoft) : AnyShapeStyle(Color.clear), in: .rect(cornerRadius: Radius.row))
             }.buttonStyle(.plain).overlay(alignment: .top) { if !open { Divider().padding(.leading, 52) } }
                 .accessibilityElement(children: .contain).accessibilityLabel("\(model.name), details").accessibilityValue(open ? "Open" : "")
             if open {
-                ModelDetails(dictation: dictation, models: models, model: model, score: score, unit: unit, package: models.own[model.id],
+                ModelDetails(dictation: dictation, models: models, model: model, score: shown == Language.english ? score : nil, english: shown == Language.english, unit: unit, package: models.own[model.id],
                              against: against[model.id], remove: { removing = model })
                     .padding(.leading, 52).padding(.vertical, Spacing.s).id(model.id + "-details")
             }
         }.id(model.id)
+    }
+    /// English's on the speaker's dictations; another language's in its newest tune that compared the model.
+    private func speed(_ model: Model, score: Score?) -> Double? {
+        shown == Language.english ? score?.median : tunes.lazy.compactMap { $0.standing?.rows[model.id]?.median }.first
     }
     private func nameCell(_ model: Model) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -258,7 +266,7 @@ struct ModelsView: View {
         }
     }
     private func stateLine(_ model: Model) -> String? {
-        guard model.isLocal else { return models.isReady(model) || paused ? nil : models.states[model.id] }
+        guard model.isLocal else { return !allowed(model) ? "Your key can’t use it" : models.isReady(model) || paused ? nil : models.states[model.id] }
         if !runs(model) { return "Can’t run on this Mac" }
         let state = models.states[model.id] ?? ""
         if ["Downloaded", "Ready"].contains(state), let size = model.download?.bytes { return "Downloaded · \(bytes(size))" }
@@ -287,7 +295,7 @@ struct ModelsView: View {
                            }.labelsHidden().fixedSize()
                        },
                        place: Text(paused ? "Cloud · paused" : llm == nil ? "This Mac" : "Cloud · LLM").font(.meta).foregroundStyle(Palette.secondaryLabel),
-                       tunes: tuneCells(nil),
+                       tunes: Color.clear.frame(width: tunes.isEmpty ? Self.emptyWidth : CGFloat(tunes.count) * Self.tuneWidth + Spacing.s * CGFloat(tunes.count - 1), height: 1),
                        speed: Text(score?.median.map { "+" + seconds($0) } ?? "—").font(.system(size: 13)).monospacedDigit().opacity(paused ? 0.45 : 1),
                        price: Text(cost.map { dollars($0, places: 4) } ?? "—").font(.system(size: 13)).monospacedDigit().opacity(paused ? 0.45 : 1).help("A minute of dictation, on average"))
             .frame(minHeight: 48).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.row))
@@ -319,6 +327,8 @@ private struct ModelDetails: View {
     @ObservedObject var models: Models
     let model: Model
     let score: Score?
+    /// Shown in English: its words wrong on the speaker's dictations, which are English's.
+    var english = true
     let unit: String
     let package: ModelPackage?
     /// For the speaker's model with held-out dictations, not in use: it and the models in use on the same dictations.
@@ -328,13 +338,13 @@ private struct ModelDetails: View {
         let reasons = models.limitations(model)
         VStack(alignment: .leading, spacing: Spacing.s) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Spacing.l, verticalSpacing: 6) {
-                GridRow {
+                if score != nil || english { GridRow {
                     Text("On your \(unit)").foregroundStyle(Palette.secondaryLabel)
                     HStack(spacing: 4) {
-                        Text(score.flatMap { s in s.wer.map { "\(percent($0)) wrong over \(s.count) \(unit)\(package == nil ? "" : ", none it learned from")" } } ?? "Not tried yet").textSelection(.enabled)
+                        Text(score.flatMap { s in s.wer.map { "\(percent($0)) wrong over \(s.count) \(unit)\(unit == "dictations" && s.count < Score.trusted ? ", early" : "")\(package == nil ? "" : ", none it learned from")" } } ?? "Not tried yet").textSelection(.enabled)
                         if (score?.heldout ?? 0) > 0 { InfoButton("Includes dictations held out from its training. It never learned from them.") }
                     }
-                }
+                } }
                 if let against, let count = against[model.id]?.count, count > 0 {
                     line("On the same \(count)", ([model.id] + models.active.map(\.id) + [Store.guess]).compactMap { id in
                         against[id]?.wer.map { "\(id == model.id ? "This model" : id == Store.guess ? "Combined" : models.catalog.first { $0.id == id }?.name ?? id) \(percent($0))" }
