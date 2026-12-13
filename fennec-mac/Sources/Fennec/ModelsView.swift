@@ -1,14 +1,13 @@
 import AppKit
-import Charts
 import FennecKit
 import SwiftUI
 
-/// Models (spec › Models): who listens, how well each hears this speaker, who combines, and the speaker's own model, in
-/// one table or one chart. Tune… opens Tune; training is on its own page, Training.
+/// Models (spec › Models): for each of the speaker's languages, who listens, how well each heard this speaker in every
+/// finished tune, who combines, and the speaker's own model. Tune… opens Tune; training is on its own page, Training.
 struct ModelsView: View {
     @ObservedObject var dictation: Dictation
     @ObservedObject var models: Models
-    @State var chart = false
+    @State var language = Language.english
     @State var selected: String?
     @State var cloudOpen = false
     @State var localOpen = false
@@ -30,25 +29,52 @@ struct ModelsView: View {
     private var paused: Bool { dictation.key == .rejected || dictation.key == .noCredit }
     /// The speaker's model is scored on dictations after it was made, and on those held out from its training.
     private var since: [String: String] { scoredOn == TestSet.dictationsID ? models.own.mapValues(\.created_at) : [:] }
-    private var inUse: [Model] { models.active }
+    /// The languages Tuning offers: the speaker's, then their mix while Mixed is a choice.
+    private var languages: [String] {
+        dictation.languages.filter { !Language.unspaced.contains($0) } + (dictation.languageChoices.contains(Language.mixed) ? [Language.mixed] : [])
+    }
+    private var shown: String { languages.contains(language) ? language : Language.english }
+    private var languageName: String { Language.name(shown, mix: dictation.languages) }
+    /// Where this language's cloud models are kept.
+    private var key: String { shown == Language.mixed ? Models.mix(dictation.languages) : shown }
+    private func hears(_ model: Model) -> Bool { model.hears(shown, speaker: dictation.languages) }
+    private var inUse: [Model] { models.active(shown, speaker: dictation.languages).filter(hears) }
+    private func isOn(_ model: Model) -> Bool { inUse.contains { $0.id == model.id } }
+    /// The language's finished tunes, newest first: one column each.
+    private var tunes: [TuneRecord] {
+        dictation.tunes.filter { $0.standing != nil && $0.language == shown && (shown != Language.mixed || $0.languages == dictation.languages) }
+            .sorted { ($0.finishedAt ?? "") > ($1.finishedAt ?? "") }
+    }
     private func matches(_ model: Model) -> Bool { search.isEmpty || "\(model.name) \(model.labName)".localizedCaseInsensitiveContains(search) }
     private var cloudOff: [Model] {
-        models.visibleCatalog.filter { $0.isCloud && !models.enabled.contains($0.id) }.sorted { rank($0) < rank($1) }
+        models.visibleCatalog.filter { $0.isCloud && hears($0) && !isOn($0) }.sorted { rank($0) < rank($1) }
     }
-    /// Downloaded first, then the fewest words wrong.
+    /// Downloaded first, then the best in the newest tune and the fewest words wrong.
     private var localOff: [Model] {
-        models.catalog.filter { $0.isLocal && !models.enabled.contains($0.id) && ($0.isOwn || models.visibleCatalog.contains($0)) }
-            .sorted { (models.installed($0) ? 0 : 1, rank($0).0, rank($0).1) < (models.installed($1) ? 0 : 1, rank($1).0, rank($1).1) }
+        models.catalog.filter { $0.isLocal && hears($0) && !isOn($0) && ($0.isOwn || models.visibleCatalog.contains($0)) }
+            .sorted { a, b in let x = rank(a), y = rank(b); return (models.installed(a) ? 0 : 1, x.0, x.1, x.2) < (models.installed(b) ? 0 : 1, y.0, y.1, y.2) }
     }
-    private func rank(_ model: Model) -> (Double, String) { (heard[model.id]?.wer ?? .infinity, model.name) }
+    private func rank(_ model: Model) -> (Double, Double, String) {
+        (-(tunes.first?.standing?.rows[model.id]?.score ?? -1), heard[model.id]?.wer ?? .infinity, model.name)
+    }
     private func runs(_ model: Model) -> Bool { models.limitations(model).isEmpty || models.installed(model) }
+    /// English's models and the local ones, shared by every language, turn on as before; another language's or a mix's
+    /// cloud models are its own, and it always keeps one.
+    private func use(_ model: Model, _ on: Bool) {
+        guard model.isCloud, shown != Language.english else { models.setEnabled(model, on); return }
+        if on, !models.isReady(model) { Navigate.show(.keys); return }
+        let cloud = Set(inUse.filter(\.isCloud).map(\.id))
+        models.useCloud(on ? cloud.union([model.id]) : cloud.subtracting([model.id]), for: key)
+    }
+    private func lastCloud(_ model: Model) -> Bool { shown != Language.english && model.isCloud && isOn(model) && inUse.filter(\.isCloud).count == 1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             HStack(spacing: Spacing.s) {
                 Text("Models").font(.windowTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Tune…") { Navigate.to(.newTune(Language.english, .dictations)) }.buttonStyle(FennecButtonStyle(dictation.history.contains(where: \.scores) ? .primary : .secondary))
+                Button("Tune…") { Navigate.to(.newTune(shown, shown == Language.english ? .dictations : .voiceTest)) }
+                    .buttonStyle(FennecButtonStyle(dictation.history.contains(where: \.scores) ? .primary : .secondary))
             }
             if dictation.key == .rejected {
                 NextCard(kicker: nil, line: "OpenRouter didn’t accept your key", info: "Only models on this Mac can listen. Your choices are kept and come back with a working key.",
@@ -56,12 +82,14 @@ struct ModelsView: View {
             }
             tools
             if !models.notice.isEmpty { StatusLine(kind: .warning, text: models.notice).font(.system(size: 13)) }
-            if chart { ModelsChart(points: points, combined: combinedPoint).frame(maxWidth: .infinity, maxHeight: .infinity) } else { table }
+            table
         }
         .padding(.horizontal, Spacing.xl).padding(.top, Spacing.l)
         .onAppear(perform: load)
         .onReceive(dictation.$history) { _ in load() }
         .onChange(of: models.enabled) { _, _ in load() }
+        .onChange(of: models.chosen) { _, _ in load() }
+        .onChange(of: language) { _, _ in load() }
         .onChange(of: combining) { _, _ in load() }
         .onChange(of: search) { _, value in if !value.isEmpty { cloudOpen = true; localOpen = true } }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in models.refreshDisk() }
@@ -84,58 +112,88 @@ struct ModelsView: View {
         HStack(spacing: Spacing.s) {
             TextField("Search \(models.visibleCatalog.count) models", text: $search).textFieldStyle(.roundedBorder).frame(width: 190)
             Spacer()
-            if chart {
-                InfoButton(label: "How to read the chart") {
-                    Text("Circles are the models in use, compared on the same \(fair.values.first?.count ?? 0) \(unit): the best are bottom left. The diamond is their combined text, at the time it reaches you. Squares were tried on other \(unit), so they can’t be ranked against the circles.")
-                }
+            if languages.count > 1 {
+                Picker("Language", selection: Binding(get: { shown }, set: { language = $0 })) {
+                    ForEach(languages, id: \.self) { Text(Language.name($0, mix: dictation.languages)).tag($0) }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            Picker("View", selection: $chart) { Text("Table").tag(false); Text("Chart").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
         }
     }
     private var unit: String { scoredOn == TestSet.dictationsID ? "dictations" : "phrases" }
     // MARK: Table
 
+    private static let tuneWidth: CGFloat = 64, emptyWidth: CGFloat = 96
+    /// Wide enough for the name and every tune's column; a narrower window scrolls sideways.
+    private var minWidth: CGFloat {
+        let count = max(tunes.count, 1), tuneWidths = tunes.isEmpty ? Self.emptyWidth : CGFloat(count) * Self.tuneWidth
+        return 36 + 200 + 92 + tuneWidths + 48 + 88 + Spacing.s * CGFloat(4 + count) + Spacing.s * 2
+    }
     private var table: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                    Section {
-                        heading("Transcribing every dictation", info: scoredOn == TestSet.dictationsID
-                                ? "Compared on the same \(fair.values.first?.count ?? 0) dictations\(models.own.keys.contains { models.enabled.contains($0) } ? ", none of them speech your own model learned from" : ""). Under 30 dictations a score is marked early: too few to trust."
-                                : "Every model heard the same phrases of this test set.")
-                        ForEach(inUse.filter(matches)) { row($0, on: true) }
-                        if models.memory > Int64(ProcessInfo.processInfo.physicalMemory) {
-                            StatusLine(kind: .warning, text: "The models on this Mac may not fit in memory together.").font(.system(size: 13)).padding(Spacing.s)
-                        }
-                        heading("Then combined into one text", info: paused ? "Paused: these are its figures from when it last ran." : "If the LLM fails, Fennec uses the words most models agree on.")
-                        combinedRow
-                        Button("Edit its instructions…") { editingPrompt = true }.buttonStyle(.fennecLink).font(.meta).padding(.leading, 52).padding(.vertical, Spacing.xs)
-                        group("More cloud models", count: cloudOff.count, open: $cloudOpen)
-                        if cloudOpen { more(cloudOff.filter(matches), all: $cloudAll) }
-                        group("Models on this Mac", count: localOff.count, open: $localOpen)
-                        if localOpen { more(localOff.filter(matches), all: $localAll) }
-                    } header: { header }
-                }.padding(.bottom, Spacing.l)
+        GeometryReader { geometry in
+            ScrollViewReader { proxy in
+                ScrollView([.vertical, .horizontal]) {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+                        Section {
+                            heading(languages.count > 1 ? "Transcribing every dictation in \(languageName)" : "Transcribing every dictation",
+                                    info: tunes.isEmpty ? "No finished tune of \(languageName) yet. Tune… compares the models on your voice."
+                                        : "Words heard right in each finished tune of \(languageName), newest first. A dash: the tune didn’t compare that model. Speed is on your \(unit).")
+                            ForEach(inUse.filter(matches)) { row($0, on: true) }
+                            if models.memory > Int64(ProcessInfo.processInfo.physicalMemory) {
+                                StatusLine(kind: .warning, text: "The models on this Mac may not fit in memory together.").font(.system(size: 13)).padding(Spacing.s)
+                            }
+                            heading("Then combined into one text", info: paused ? "Paused: these are its figures from when it last ran." : "If the LLM fails, Fennec uses the words most models agree on.")
+                            combinedRow
+                            Button("Edit its instructions…") { editingPrompt = true }.buttonStyle(.fennecLink).font(.meta).padding(.leading, 52).padding(.vertical, Spacing.xs)
+                            if !cloudOff.isEmpty { group("More cloud models", count: cloudOff.count, open: $cloudOpen) }
+                            if cloudOpen { more(cloudOff.filter(matches), all: $cloudAll) }
+                            if !localOff.isEmpty { group("Models on this Mac", count: localOff.count, open: $localOpen) }
+                            if localOpen { more(localOff.filter(matches), all: $localAll) }
+                        } header: { header }
+                    }.padding(.bottom, Spacing.l).frame(width: max(geometry.size.width, minWidth)).frame(minHeight: geometry.size.height, alignment: .top)
+                }
+                .onChange(of: selected) { _, id in if let id { withAnimation { proxy.scrollTo(id + "-details", anchor: .bottom) } } }
             }
-            .onChange(of: selected) { _, id in if let id { withAnimation { proxy.scrollTo(id + "-details", anchor: .bottom) } } }
         }
     }
     private var header: some View {
-        columns(use: Text("Use"), name: Text("Model"), lab: Text("Lab"), place: Text(""),
-                wer: HStack { Text("Words wrong"); Spacer(); Text(scoredOn == TestSet.dictationsID ? "Dictations" : "Phrases") }, speed: Text("Speed"), price: Text("Per minute"))
-            .font(.meta).foregroundStyle(Palette.secondaryLabel).frame(minHeight: 24).background(Color(nsColor: .windowBackgroundColor)).accessibilityAddTraits(.isHeader)
+        columns(use: Text("Use"), name: Text("Model"), place: Text(""), tunes: tuneHeaders, speed: Text("Speed"), price: Text("Per minute"))
+            .font(.meta).foregroundStyle(Palette.secondaryLabel).frame(minHeight: 32).background(Color(nsColor: .windowBackgroundColor)).accessibilityAddTraits(.isHeader)
     }
-    /// The table's columns, as wide as the prototype's.
-    private func columns(use: some View, name: some View, lab: some View, place: some View, wer: some View, speed: some View, price: some View) -> some View {
+    /// The table's columns: a tune's each.
+    private func columns(use: some View, name: some View, place: some View, tunes: some View, speed: some View, price: some View) -> some View {
         HStack(spacing: Spacing.s) {
             use.frame(width: 36)
             name.frame(maxWidth: .infinity, alignment: .leading)
-            lab.frame(width: 72, alignment: .leading)
             place.frame(width: 92, alignment: .leading)
-            wer.frame(width: 176, alignment: .leading)
+            tunes
             speed.frame(width: 48, alignment: .trailing)
             price.frame(width: 88, alignment: .trailing)
         }.padding(.horizontal, Spacing.s)
+    }
+    /// "English · Past dictations, 4 Dec, 23 dictations".
+    private func title(_ tune: TuneRecord) -> String {
+        let date = tune.finishedAt.flatMap { try? Date($0, strategy: .iso8601) }?.formatted(.dateTime.day().month(.abbreviated)) ?? ""
+        return "\(Language.name(tune.language, mix: tune.languages)) · \(tune.source == .dictations ? "Past dictations" : "Voice test"), \(date), \(tune.compared) \(tune.source == .dictations ? "dictations" : "phrases")"
+    }
+    @ViewBuilder private var tuneHeaders: some View {
+        if tunes.isEmpty { Text("No tunes yet").frame(width: Self.emptyWidth, alignment: .trailing) }
+        ForEach(tunes) { tune in
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(tune.finishedAt.flatMap { try? Date($0, strategy: .iso8601) }?.formatted(.dateTime.day().month(.abbreviated)) ?? "—")
+                Text(tune.source == .dictations ? "Dictations" : "Voice test")
+            }.lineLimit(1).frame(width: Self.tuneWidth, alignment: .trailing).help(title(tune)).accessibilityElement(children: .ignore).accessibilityLabel(title(tune))
+        }
+    }
+    /// Words heard right in each tune, in its top 4 in semibold.
+    @ViewBuilder private func tuneCells(_ id: String?) -> some View {
+        if tunes.isEmpty { Color.clear.frame(width: Self.emptyWidth, height: 1) }
+        ForEach(tunes) { tune in
+            let row = id.flatMap { tune.standing?.rows[$0] }, top = id.map { tune.standing?.top.contains($0) == true } ?? false
+            Text(row.map { scorePercent($0.score) } ?? (id == nil ? "" : "—")).font(.system(size: 13, weight: top ? .semibold : .regular)).monospacedDigit()
+                .foregroundStyle(row == nil ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary)).frame(width: Self.tuneWidth, alignment: .trailing)
+                .accessibilityLabel(row.map { "\(title(tune)): \(scorePercent($0.score)) of words heard right\(top ? ", in its top 4" : "")" } ?? "\(title(tune)): not compared")
+                .accessibilityHidden(id == nil)
+        }
     }
     private func heading(_ title: String, info: String) -> some View {
         HStack(spacing: Spacing.s) { Text(title).font(.system(size: 13, weight: .semibold)); InfoButton(info) }.padding(.horizontal, Spacing.s).padding(.top, 10).padding(.bottom, Spacing.xs)
@@ -164,13 +222,13 @@ struct ModelsView: View {
         let score = on ? fair[model.id] : heard[model.id], open = selected == model.id
         return VStack(alignment: .leading, spacing: 0) {
             Button { selected = open ? nil : model.id } label: {
-                columns(use: Toggle("Use \(model.name)", isOn: Binding(get: { models.enabled.contains(model.id) }, set: { models.setEnabled(model, $0) }))
-                            .toggleStyle(.checkbox).labelsHidden().disabled(!models.enabled.contains(model.id) && !runs(model)),
-                        name: nameCell(model), lab: Text(model.isOwn ? "You" : model.labName).font(.meta).foregroundStyle(Palette.secondaryLabel).lineLimit(1),
+                columns(use: Toggle("Use \(model.name)", isOn: Binding(get: { isOn(model) }, set: { use(model, $0) }))
+                            .toggleStyle(.checkbox).labelsHidden().disabled((!isOn(model) && !runs(model)) || lastCloud(model)),
+                        name: nameCell(model),
                         place: Text(place(model)).font(.meta).foregroundStyle(Palette.secondaryLabel).lineLimit(1),
-                        wer: werCell(score), speed: Text(score?.median.map(seconds) ?? "—").font(.system(size: 13)).monospacedDigit(),
+                        tunes: tuneCells(model.id), speed: Text(score?.median.map(seconds) ?? "—").font(.system(size: 13)).monospacedDigit(),
                         price: priceCell(model))
-                    .frame(minHeight: 40).contentShape(.rect)
+                    .frame(minHeight: 44).contentShape(.rect)
                     .background(open ? AnyShapeStyle(Palette.accentSoft) : AnyShapeStyle(Color.clear), in: .rect(cornerRadius: Radius.row))
             }.buttonStyle(.plain).overlay(alignment: .top) { if !open { Divider().padding(.leading, 52) } }
                 .accessibilityElement(children: .contain).accessibilityLabel("\(model.name), details").accessibilityValue(open ? "Open" : "")
@@ -183,9 +241,11 @@ struct ModelsView: View {
     }
     private func nameCell(_ model: Model) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                Text(model.name).font(.system(size: 13)).lineLimit(1)
-                if model.isOwn { YoursBadge() }
+            ModelName(lab: model.labName) {
+                HStack(spacing: 6) {
+                    Text(model.name).font(.system(size: 13)).lineLimit(1)
+                    if model.isOwn { YoursBadge() }
+                }
             }
             if let progress = models.progress[model.id] {
                 HStack(spacing: Spacing.s) {
@@ -207,10 +267,6 @@ struct ModelsView: View {
     private func place(_ model: Model) -> String {
         ["Yours · this Mac", "This Mac", paused ? "Cloud · paused" : "Cloud"][model.place]
     }
-    @ViewBuilder private func werCell(_ score: Score?) -> some View {
-        if let score, let wer = score.wer { WordsWrongBar(value: wer, count: score.count, early: scoredOn == TestSet.dictationsID, barWidth: 40, countAtEnd: true) }
-        else { Text("Not tried yet").font(.meta).foregroundStyle(Palette.secondaryLabel) }
-    }
     @ViewBuilder private func priceCell(_ model: Model) -> some View {
         if models.progress[model.id] != nil {
             Button("Cancel") { models.cancelDownload(model) }.buttonStyle(FennecButtonStyle())
@@ -224,33 +280,18 @@ struct ModelsView: View {
     private var combinedRow: some View {
         let score = fair[Store.guess], llm = Combiner.models.first { $0.id == combining }
         return columns(use: Glyph(kind: paused ? .waiting : .done),
-                       name: Picker("Combined by", selection: $combining) {
-                           ForEach(Combiner.models, id: \.id) { Text($0.name).tag($0.id) }
-                           if combining == "consensus" { Text("Consensus").tag("consensus") }
-                       }.labelsHidden().fixedSize(),
-                       lab: Text(llm?.lab ?? "Fennec").font(.meta).foregroundStyle(Palette.secondaryLabel),
+                       name: ModelName(lab: llm?.lab ?? "Fennec") {
+                           Picker("Combined by", selection: $combining) {
+                               ForEach(Combiner.models, id: \.id) { Text($0.name).tag($0.id) }
+                               if combining == "consensus" { Text("Consensus").tag("consensus") }
+                           }.labelsHidden().fixedSize()
+                       },
                        place: Text(paused ? "Cloud · paused" : llm == nil ? "This Mac" : "Cloud · LLM").font(.meta).foregroundStyle(Palette.secondaryLabel),
-                       wer: Group {
-                           if let score, let wer = score.wer { WordsWrongBar(value: wer, count: score.count, combined: true, early: scoredOn == TestSet.dictationsID, barWidth: 40, countAtEnd: true) }
-                           else { Text("—").font(.meta).foregroundStyle(Palette.secondaryLabel) }
-                       }.opacity(paused ? 0.45 : 1),
+                       tunes: tuneCells(nil),
                        speed: Text(score?.median.map { "+" + seconds($0) } ?? "—").font(.system(size: 13)).monospacedDigit().opacity(paused ? 0.45 : 1),
                        price: Text(cost.map { dollars($0, places: 4) } ?? "—").font(.system(size: 13)).monospacedDigit().opacity(paused ? 0.45 : 1).help("A minute of dictation, on average"))
-            .frame(minHeight: 44).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.row))
+            .frame(minHeight: 48).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.row))
             .accessibilityElement(children: .contain).accessibilityLabel("Combined by \(llm?.name ?? "Consensus")")
-    }
-
-    // MARK: Chart data
-
-    private var points: [ModelsChart.Point] {
-        let on = inUse.filter(matches).compactMap { model in fair[model.id].flatMap { ModelsChart.Point(model, score: $0, inUse: true) } }
-        let off = (cloudOff + localOff).filter(matches).compactMap { model in heard[model.id].flatMap { ModelsChart.Point(model, score: $0, inUse: false) } }
-        return on + off
-    }
-    private var combinedPoint: ModelsChart.Point? {
-        guard let score = fair[Store.guess], let wer = score.wer, let time = score.medianTotal else { return nil }
-        return ModelsChart.Point(id: Store.guess, model: "Combined · what you get", wer: wer, seconds: time, count: score.count, inUse: true,
-                                 label: "Combined by \(Combiner.models.first { $0.id == combining }?.name ?? "Consensus"), \(percent(wer)) of words wrong over the same \(score.count) \(unit), \(String(format: "%.1f", time)) seconds for the models and the LLM together")
     }
 
     private func load() {
@@ -330,88 +371,6 @@ private struct ModelDetails: View {
     }
     private func line(_ label: String, _ value: String) -> some View {
         GridRow { Text(label).foregroundStyle(Palette.secondaryLabel); Text(value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-    }
-}
-
-/// Words wrong against seconds to answer, one mark per model: circles for the models in use, squares for the others
-/// (dashed when early) and a diamond for the combined text. Every mark takes the keyboard focus with its figures.
-struct ModelsChart: View {
-    struct Point: Identifiable {
-        /// The catalog ID, since two models may share a name (one in the cloud, one on this Mac).
-        let id: String
-        let model: String
-        let wer: Double
-        let seconds: Double
-        let count: Int
-        let inUse: Bool
-        var label: String?
-        init(id: String, model: String, wer: Double, seconds: Double, count: Int, inUse: Bool, label: String? = nil) {
-            self.id = id; self.model = model; self.wer = wer; self.seconds = seconds; self.count = count; self.inUse = inUse; self.label = label
-        }
-        init?(_ model: Model, score: Score, inUse: Bool) {
-            guard let wer = score.wer, let seconds = score.median else { return nil }
-            self.init(id: model.id, model: model.name, wer: wer, seconds: seconds, count: score.count, inUse: inUse)
-        }
-        var early: Bool { count < Score.trusted }
-        var name: String { label ?? "\(model), \(inUse ? "in use" : "off"), \(percent(wer)) of words wrong over \(count)\(early ? ", early: too few to trust" : ""), \(String(format: "%.1f", seconds)) seconds" }
-    }
-    let points: [Point]
-    let combined: Point?
-    @FocusState private var focused: String?
-    var body: some View {
-        let all = points + (combined.map { [$0] } ?? []), labels = labels(all)
-        if all.isEmpty { Text("No model has scores here yet.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
-            Chart(all) { point in
-                PointMark(x: .value("Seconds to answer", point.seconds), y: .value("Words wrong", point.wer * 100))
-                    .symbol { symbol(point) }
-                    .annotation(position: .trailing, spacing: 6) {
-                        if let label = labels[point.id] {
-                            Text(label).font(.meta.weight(point.inUse ? .semibold : .regular))
-                                .foregroundStyle(point.inUse ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.secondaryLabel))
-                        }
-                    }
-                    .accessibilityLabel(point.name)
-            }
-            .chartXAxisLabel("Seconds to answer · left is faster").chartYAxisLabel("Words wrong · lower is better")
-            .chartYAxis { AxisMarks { value in AxisGridLine(); AxisValueLabel { if let v = value.as(Double.self) { Text("\(Int(v))%") } } } }
-            .chartXAxis { AxisMarks { value in AxisGridLine(); AxisValueLabel { if let v = value.as(Double.self) { Text(seconds(v)) } } } }
-            .chartXScale(range: .plotDimension(padding: 24)).chartYScale(range: .plotDimension(padding: 16))
-            .chartOverlay { proxy in
-                GeometryReader { geometry in
-                    // The marks in the keyboard's order: focusable, each with its accessible name, ringed while focused.
-                    let origin = proxy.plotFrame.map { geometry[$0].origin } ?? .zero
-                    ForEach(all) { point in
-                        if let position = proxy.position(for: (point.seconds, point.wer * 100)) {
-                            RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.accent, lineWidth: 2).opacity(focused == point.id ? 1 : 0)
-                                .frame(width: 22, height: 22).contentShape(.rect).focusable().focused($focused, equals: point.id)
-                                .accessibilityElement().accessibilityLabel(point.name).accessibilityAddTraits(.isImage)
-                                .position(x: origin.x + position.x, y: origin.y + position.y)
-                        }
-                    }
-                }
-            }
-            .padding(Spacing.l).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
-            .accessibilityElement(children: .contain).accessibilityLabel("Words wrong against seconds to answer, one mark per model. Tab moves between them.")
-        }
-    }
-    /// Each mark's label; marks too close for a label each share one after the rightmost, so names never draw over each other or a mark.
-    private func labels(_ all: [Point]) -> [String: String] {
-        let xs = all.map(\.seconds), ys = all.map { $0.wer * 100 }
-        let width = max((xs.max() ?? 0) - (xs.min() ?? 0), 1), height = max((ys.max() ?? 0) - (ys.min() ?? 0), 1)
-        var groups: [[Point]] = []
-        for point in all.sorted(by: { $0.seconds < $1.seconds }) {
-            if let i = groups.firstIndex(where: { $0[0].inUse == point.inUse && abs($0[$0.count - 1].wer - point.wer) * 100 < height * 0.06 && point.seconds - $0[$0.count - 1].seconds < width * 0.3 }) { groups[i].append(point) }
-            else { groups.append([point]) }
-        }
-        return Dictionary(uniqueKeysWithValues: groups.map { group in
-            let early = group.allSatisfy { $0.early && $0.id != combined?.id }
-            return (group[group.count - 1].id, group.map { $0.model + (!early && $0.early && $0.id != combined?.id ? " · early" : "") }.joined(separator: ", ") + (early ? " · early" : ""))
-        })
-    }
-    @ViewBuilder private func symbol(_ point: Point) -> some View {
-        if point.id == combined?.id { Rectangle().fill(Palette.accent).frame(width: 12, height: 12).rotationEffect(.degrees(45)) }
-        else if point.inUse { Circle().fill(Palette.accent).frame(width: 12, height: 12) }
-        else { Rectangle().strokeBorder(Palette.secondaryLabel, style: StrokeStyle(lineWidth: 1.5, dash: point.early ? [3, 2] : [])).frame(width: 10, height: 10) }
     }
 }
 

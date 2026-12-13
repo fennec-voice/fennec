@@ -79,7 +79,7 @@ struct RankingPanel: View {
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(Array(standing.order.enumerated()), id: \.element) { place, id in
-                        let row = ScoreRow(ranking: ranking, name: dictation.name(id), id: id, place: place, standing: standing, noun: noun, count: count)
+                        let row = ScoreRow(ranking: ranking, name: dictation.name(id), lab: dictation.models.catalog.first { $0.id == id }?.labName, id: id, place: place, standing: standing, noun: noun, count: count)
                         // With Reduce Motion a row that changes place is drawn afresh, so it fades in where it now is.
                         // Best on top: a rising row passes over the others and over the Top 4 line.
                         Group { if reduceMotion { row.id("\(id)-\(place)").transition(.opacity) } else { row } }.zIndex(Double(standing.order.count - place))
@@ -122,6 +122,7 @@ struct RankingPanel: View {
 private struct ScoreRow: View {
     @ObservedObject var ranking: LiveRanking
     let name: String
+    let lab: String?
     let id: String
     let place: Int
     let standing: VoiceRanking.Standing
@@ -133,7 +134,7 @@ private struct ScoreRow: View {
         HStack(spacing: Spacing.s) {
             Text(ranked ? "\(place + 1)" : "").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel).frame(width: 20, alignment: .trailing).monospacedDigit()
             // Long names wrap, so models that share a family's first words can be told apart.
-            Text(name).font(.system(size: 15, weight: top ? .semibold : .regular)).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            ModelName(lab: lab) { Text(name).font(.system(size: 15, weight: top ? .semibold : .regular)).fixedSize(horizontal: false, vertical: true) }.frame(maxWidth: .infinity, alignment: .leading)
             ScorePlot(value: ranked ? row?.score : nil, low: row?.low, high: row?.high, floor: standing.floor, accent: top, width: 72)
             Text(ranked ? row.map { scorePercent($0.score) } ?? "—" : "—").font(.system(size: 15)).monospacedDigit()
                 .foregroundStyle(ranked ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.secondaryLabel)).frame(width: 56, alignment: .trailing)
@@ -186,7 +187,7 @@ struct ResultsTable: View {
     /// and the prices it showed.
     var unavailable: Set<String> = []
     var prices: [String: Double]?
-    private static let widths: (use: CGFloat, lab: CGFloat, top: CGFloat, now: CGFloat, words: CGFloat, speed: CGFloat, price: CGFloat) = (28, 96, 76, 52, 200, 52, 72)
+    private static let widths: (use: CGFloat, top: CGFloat, now: CGFloat, words: CGFloat, speed: CGFloat, price: CGFloat) = (28, 76, 52, 200, 52, 72)
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -204,7 +205,6 @@ struct ResultsTable: View {
         return HStack(spacing: Spacing.s) {
             Text("Use").frame(width: w.use, alignment: .leading)
             Text("Speech model").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Lab").frame(width: w.lab, alignment: .leading)
             HStack(spacing: 2) { Text("Top 4"); InfoButton(label: "About the top 4") { ForEach(topHelp, id: \.self) { Text($0) } } }.frame(width: w.top, alignment: .leading)
             if inUse != nil { Text("Now").frame(width: w.now, alignment: .leading) }
             Text("Words heard right, \(Int(standing.floor))% to 100%").lineLimit(1).frame(width: w.words, alignment: .trailing)
@@ -218,8 +218,8 @@ struct ResultsTable: View {
         return HStack(spacing: Spacing.s) {
             Toggle(name, isOn: Binding(get: { selected.contains(id) }, set: { if $0 { selected.insert(id) } else { selected.remove(id) } })).labelsHidden().toggleStyle(.checkbox).frame(width: w.use, alignment: .leading)
                 .disabled(gone).accessibilityLabel("Use \(name)")
-            Text(name).font(.system(size: 15, weight: top ? .semibold : .regular)).strikethrough(gone).lineLimit(2).help(name).frame(maxWidth: .infinity, alignment: .leading)
-            Text(model?.labName ?? "").lineLimit(1).frame(width: w.lab, alignment: .leading)
+            ModelName(lab: model?.labName) { Text(name).font(.system(size: 15, weight: top ? .semibold : .regular)).strikethrough(gone).lineLimit(2).help(name) }
+                .frame(maxWidth: .infinity, alignment: .leading)
             Group { if top { HStack(spacing: Spacing.xs) { Image(systemName: "star.fill").foregroundStyle(Palette.accent).accessibilityHidden(true); Text("Top 4") } } else { Text("") } }.frame(width: w.top, alignment: .leading)
             if inUse != nil { Text(used ? "In use" : "").frame(width: w.now, alignment: .leading) }
             HStack(spacing: Spacing.s) {
@@ -230,7 +230,7 @@ struct ResultsTable: View {
             Text(row?.median.map(seconds) ?? "—").monospacedDigit().frame(width: w.speed, alignment: .trailing)
             Text(perMinute(prices.map { $0[id] } ?? model?.pricePerMinute)).monospacedDigit().frame(width: w.price, alignment: .trailing)
         }
-        .font(.system(size: 13)).padding(.horizontal, Spacing.m).padding(.vertical, Spacing.xs).frame(minHeight: 32)
+        .font(.system(size: 13)).padding(.horizontal, Spacing.m).padding(.vertical, Spacing.xs).frame(minHeight: 40)
         // A click anywhere on the row ticks it, not only on the checkbox.
         .contentShape(.rect).onTapGesture { if !gone, selected.remove(id) == nil { selected.insert(id) } }
         .accessibilityElement(children: .combine)
@@ -255,7 +255,7 @@ struct ModelPicker: View {
     let back: () -> Void
     var message = ""
     let done: () -> Void
-    private static let widths: (use: CGFloat, lab: CGFloat, now: CGFloat, price: CGFloat) = (60, 140, 72, 96)
+    private static let widths: (use: CGFloat, now: CGFloat, price: CGFloat) = (60, 72, 96)
     var body: some View {
         let all = chosen.count == models.count, w = Self.widths
         WizardWindow(steps: steps, current: current, title: title, aside: aside, onBack: back, primary: primary, primaryDisabled: chosen.isEmpty, onPrimary: done) {
@@ -264,7 +264,6 @@ struct ModelPicker: View {
                     HStack(spacing: Spacing.s) {
                         Text(inUse == nil ? "Use" : "Compare").frame(width: w.use, alignment: .leading)
                         Text("Speech model").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("Lab").frame(width: w.lab, alignment: .leading)
                         if inUse != nil {
                             HStack(spacing: 2) { Text("Now"); InfoButton("The models you use now are always compared.") }.frame(width: w.now, alignment: .leading)
                         }
@@ -294,12 +293,11 @@ struct ModelPicker: View {
             Toggle(model.name, isOn: Binding(get: { fixed || chosen.contains(model.id) }, set: { if $0 { chosen.insert(model.id) } else { chosen.remove(model.id) } }))
                 .labelsHidden().toggleStyle(.checkbox).disabled(fixed).frame(width: w.use, alignment: .leading)
                 .accessibilityLabel("\(inUse == nil ? "Use" : "Compare") \(model.name)")
-            Text(model.name).font(.system(size: 15)).lineLimit(1).help(model.name).frame(maxWidth: .infinity, alignment: .leading)
-            Text(model.labName).lineLimit(1).frame(width: w.lab, alignment: .leading)
+            ModelName(lab: model.labName) { Text(model.name).font(.system(size: 15)).lineLimit(1).help(model.name) }.frame(maxWidth: .infinity, alignment: .leading)
             if inUse != nil { Text(fixed ? "In use" : "").frame(width: w.now, alignment: .leading) }
             Text(perMinute(model.pricePerMinute)).monospacedDigit().frame(width: w.price, alignment: .trailing)
         }
-        .font(.system(size: 13)).padding(.horizontal, Spacing.m).frame(height: 32)
+        .font(.system(size: 13)).padding(.horizontal, Spacing.m).frame(height: 44)
         // A click anywhere on the row ticks it, not only on the checkbox.
         .contentShape(.rect).onTapGesture { if !fixed, chosen.remove(model.id) == nil { chosen.insert(model.id) } }
         .accessibilityElement(children: .combine).accessibilityValue(fixed ? "in use, always compared" : "")

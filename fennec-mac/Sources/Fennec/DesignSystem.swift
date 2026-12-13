@@ -409,6 +409,22 @@ private struct AlertElement: NSViewRepresentable {
 struct YoursBadge: View {
     var body: some View { Text("Yours").font(.meta.weight(.semibold)).padding(.horizontal, 5).background(Palette.accentSoft, in: .rect(cornerRadius: Radius.keyCap)) }
 }
+/// A model's name with its lab above it, 11 pt secondary (style guide › Model names). The name takes the font set on it.
+struct ModelName<Name: View>: View {
+    let lab: String?
+    let name: Name
+    init(lab: String?, @ViewBuilder name: () -> Name) { self.lab = lab; self.name = name() }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let lab, !lab.isEmpty { Text(lab).font(.meta).foregroundStyle(Palette.secondaryLabel).lineLimit(1) }
+            name
+        }
+    }
+}
+extension ModelName where Name == Text {
+    init(_ name: String, lab: String?) { self.init(lab: lab) { Text(name) } }
+    init(_ model: Model) { self.init(model.name, lab: model.labName) }
+}
 /// A radio card for a choice between a few options, as in Setup's Your model.
 struct OptionCard: View {
     let title: String

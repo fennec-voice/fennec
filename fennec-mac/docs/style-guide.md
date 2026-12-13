@@ -179,6 +179,14 @@ uses the system's sizes:
 - **Border:** 1 pt `separatorColor`. A failed chip's border is `danger`, and
   a waiting chip's border is dashed.
 
+### Model names
+
+`ModelName`: the lab above the model's name, in 11 pt secondary; the name
+in the size its place sets. Wherever a table, a ranking or a list names a
+model (Models, Results, the live ranking, the model picker, Home, past
+sessions), never a Lab column. Model chips and running text keep the name
+alone.
+
 ### Waveform
 
 - **Bars:** mirrored, 3 pt wide, 2 pt apart, fully rounded, in the accent
@@ -291,7 +299,6 @@ anywhere.
 - **Accuracy bar** (Dictations): after the figure, 6 pt tall, accent on a
   `separator` track, empty at 70% and full at 100%; "—" with no guess to
   compare.
-- **Lab:** its own column after the model's name, 11 pt secondary.
 - **Rows:** 40 pt tall; a selected row is on `accentSoft` and opens its
   details under it. Dictations' rows are the exception: dense, about 24 pt,
   on one line, under day headings in 11 pt semibold secondary, with column

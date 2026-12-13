@@ -95,8 +95,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     ForEach(active) { model in
                         HStack {
-                            Text(model.name).lineLimit(1)
-                            if model.isOwn { YoursBadge() }
+                            ModelName(lab: model.labName) { HStack(spacing: 6) { Text(model.name).lineLimit(1); if model.isOwn { YoursBadge() } } }
                             Spacer()
                             Text(paused && model.isCloud ? "Paused" : percent(scores[model.id]?.wer)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
                         }.font(.system(size: 13)).opacity(paused && model.isCloud ? 0.6 : 1)

@@ -313,7 +313,7 @@ introduction and Done steps, as a [watermark](style-guide.md#mascot).
      take you just recorded?". It opens Results.
    - **Results:** "Fennec found your models" once settled, else "Your best
      models so far", with the phrase count. A table of every model, in the
-     ranking's order, with the same ⓘ on Top 4: Use, Speech model, Lab, Top 4, Words heard right (with its band),
+     ranking's order, with the same ⓘ on Top 4: Use, Speech model (its lab above), Top 4, Words heard right (with its band),
      Speed and Per minute. The top 4 are ticked. A line counts the models
      chosen, **Choose the top 4** ⌘T appears once the choice differs, and a
      warning counts phrases not scored yet (scored when Fennec can). Back is
@@ -626,29 +626,44 @@ never fire while a text field has the focus; the text editor's own **Save**
 
 #### Models
 
-Who listens, how well each hears this speaker, who combines, and the
-speaker's own model, in one table.
+For each of the speaker's languages: who listens, how well each heard this
+speaker in every tune, who combines, and the speaker's own model, in one
+table.
 
 - **Header:** **Tune…** (primary once there are dictations), which opens
   [New tune…](#tuning); training is on [Training](#training). A rejected key shows as a problem card above the
   table, with **Replace the key…**.
-- **Tools:** a search field over names and labs, and **Table** / **Chart**.
-  Scores are on the speaker's dictations, over all time.
-- **Table columns:** Use, Model, Lab, where it runs (Cloud, This Mac, Yours ·
-  this Mac, or paused), Words wrong (the figure, a bar and how many
-  dictations it heard, "early" under 30), Speed, and Per minute (or
-  **Download · 3.1 GB**, or **Cancel** while downloading).
+- **Tools:** a search field over names and labs, and, with more than one
+  language, a segmented control of the languages [New tune…](#tuning)
+  offers (English first, then the mix while Mixed is a choice). The table
+  shows the chosen one's models: those in use for it
+  ([Languages](#languages)) and the others that hear it. **Tune…** starts
+  a tune of it (past dictations for English, a voice test otherwise).
+- **Table columns:** Use, Model (the [model name](style-guide.md#model-names), its lab
+  above), where it runs (Cloud, This Mac, Yours · this Mac, or paused), one
+  column per finished tune of the language or mix, newest first, headed by
+  its date and source ("13 Dec", "Dictations" or "Voice test", the full
+  title in its help), with the words heard right it gave each model
+  (semibold in its top 4, "—" when it didn't compare it; "No tunes yet"
+  before one finishes), Speed (on the speaker's dictations, over all time),
+  and Per minute (or **Download · 3.1 GB**, or **Cancel** while
+  downloading). A window too narrow for every tune's column scrolls
+  sideways.
+- **Use** on another language's or a mix's row changes its own cloud
+  models (English's never change) and keeps at least one; a local model's
+  Use is shared by every language.
 - **Rows:**
-  - **Transcribing every dictation:** the models in use, compared on the same
-    dictations ([Scoring](#scoring)).
+  - **Transcribing every dictation** ("… in Bulgarian" with more than one
+    language): the models in use for it.
   - **Then combined into one text:** the combining row, with a pop-up (GPT-6
-    Luna, Claude Haiku 5.5), its lab, "Cloud · LLM", the words wrong of what
-    the speaker gets, the time it adds and its price. **Edit its
+    Luna, Claude Haiku 5.5) under its lab, "Cloud · LLM", the time it adds
+    and its price. **Edit its
     instructions…** opens the prompt editor (Save, Revert changes, Restore
     default). The ⓘ says that if the LLM fails Fennec uses the words most
     models agree on.
   - **More cloud models** and **Models on this Mac**, folded, each with its
-    count and **Show N more**. Downloaded models sort first. A model this
+    count and **Show N more**, and left out when empty. Downloaded models
+    sort first, then the best in the newest tune. A model this
     Mac can't run (too little memory or disk, or not Apple silicon) stays in
     the list, off, with "Can't run on this Mac" under its name.
   - The speaker's own model is a row like any other, marked Yours.
@@ -664,16 +679,9 @@ speaker's own model, in one table.
   3 of 28"; and when it is not in use, "On the same 28" lists it ("This
   model"), the models in use and Combined, each with its words wrong, on the
   dictations all of them heard.
-- **Chart:** words wrong against seconds to answer, one mark per model:
-  circles for the models in use (compared on the same dictations), squares
-  for the others (tried on other dictations, so not ranked against the
-  circles; "early" under 30), and a diamond for the combined text at the time
-  it reaches the speaker, labelled "Combined · what you get". Every mark is
-  focusable with Tab and has an accessible name with its figures; an ⓘ says
-  how to read it. It is a native chart.
-- **New install:** while no dictation has been scored, Setup's voice
-  test's scores, with its phrase count. Models and Home are English's: another
-  language's models are chosen by its [tunes](#tuning).
+- **New install:** while no dictation has been scored, Speed and details
+  are Setup's voice test's, with its phrase count; its column is the voice
+  test's tune. Home is English's.
 
 Also in Models:
 
@@ -1004,7 +1012,7 @@ that becomes usable while it is paused joins the queue by its date.
      count as "6 of 10" on a bar with a "?" (what counts; Home suggests Tune
      from 20), and **Done**.
 2. **Models to compare:** a table of every cloud speech model the key can
-   use (Compare, Speech model, Lab, Now, Per minute), the models in use on
+   use (Compare, Speech model with its lab above, Now, Per minute), the models in use on
    top, ticked and fixed ("In use", with an ⓘ: they are always compared),
    the rest in catalog order and ticked by default. The aside is the cost;
    a line counts the models chosen, with **Choose every model** ⌘A once one
@@ -1052,8 +1060,8 @@ that becomes usable while it is paused joins the queue by its date.
      done glyph once settled.
    - VoiceOver hears one summary per dictation once every model is back, the
      trouble, and the stop.
-4. **Results:** Setup's results table with a Now column: Use, Speech model,
-   Lab, Top 4 (with its ⓘ), Now, words heard right (with the band), Speed,
+4. **Results:** Setup's results table with a Now column: Use, Speech model
+   (its lab above), Top 4 (with its ⓘ), Now, words heard right (with the band), Speed,
    Per minute, in the ranking's order. The title is the finding: "Fennec
    found your models" (settled, a change), "Keep your current models"
    (settled, the top 4 is what is in use) or "Your best models so far" (not
@@ -1071,8 +1079,8 @@ that becomes usable while it is paused joins the queue by its date.
    usable dictation or 50 are compared, and absent when Results opened from
    a card.
 
-A tune's results are scores on dictations like any other: Models' scores
-and the chart include them.
+A tune's results are scores on dictations like any other: Models' speeds
+and details, and Home, include them.
 
 ##### Run a tune again
 
@@ -1694,12 +1702,12 @@ moves to its OpenRouter route.
   final text, over the approved dictations in the period (pasted or copied,
   not Left out, not to check), next to the best single model on the same
   dictations.
-- **Models table and chart:** the models in use are compared on the same
+- **Models' details and Home:** the models in use are compared on the same
   dictations, only those where every one of them succeeded, and the count is
   shown. The speaker's own model is scored only on
   dictations recorded after its `created_at` and those held out from its
   training ([Fine-tuned models](#fine-tuned-models)), so the comparison set
-  starts there when it is in use, with its held-out dictations. The Combined row and the chart's diamond score the
+  starts there when it is in use, with its held-out dictations. The Combined figure scores the
   guess shown in review on that same set, and show unavailable when it has
   none. Every other model is scored on the dictations it has heard. Under 30
   dictations a score is marked early.
@@ -1994,8 +2002,7 @@ table of the store. A review with marked words shows what each model
 heard, then Tab walks the marks, picking readings closer to the test-set
 phrase that was said and typing whatever still differs. One dictation is
 cancelled while listening. Then the
-window: Home, Dictations with a dictation's sheet and editing, Models as a
-table and a chart, and Settings to its end. `--phrases` is the number of
+window: Home, Dictations with a dictation's sheet and editing, Models, and Settings to its end. `--phrases` is the number of
 dictations, 3 by default.
 
 **languages** is dictating in two languages after the same quick path:
@@ -2181,8 +2188,9 @@ keys or displays they name.
 - [ ] A key entered in Setup or Settings is stored only in the Keychain, and the matching models become ready.
 - [ ] Importing a valid model package adds a Yours row; a bad checksum, unknown base, unknown runtime or duplicate name is refused with the reason.
 - [x] The memory warning appears when the enabled local models don't fit together.
-- [ ] Models shows one table with the Lab column: in use, the combining row, then folded cloud and local groups; search matches names and labs; clicking a row opens its details.
-- [ ] The models in use are compared on the same dictations with the count shown, the speaker's model only on dictations after its `created_at` or held out from its training, and scores under 30 dictations are marked early; table, chart and a hand-computed WER agree.
+- [ ] Models shows one table, each model's lab above its name: in use, the combining row, then folded cloud and local groups; search matches names and labs; clicking a row opens its details.
+- [ ] With more than one language, Models switches between them: each shows its own models in use and the others that hear it, Use on another language's cloud model changes only its models, and each finished tune of it is a column with the words heard right it gave each model.
+- [ ] The models in use are compared on the same dictations with the count shown, the speaker's model only on dictations after its `created_at` or held out from its training, and scores under 30 dictations are marked early; Home, the details and a hand-computed WER agree.
 - [ ] A model collected from a Fennec server is run on this Mac on the session's held-out dictations right after it is imported (or when the server first lists them), one at a time and waiting while a dictation runs; its details show the progress, its words wrong appear with the count, and when it is not in use "On the same N" compares it with the models in use.
 - [ ] A model with no server list (imported from the command line, or its session gone) is compared on the dictations the trainer's rule held out, only those whose text hasn't changed since the model was made; a server's list wins, and a server model still waiting for one waits.
 - [ ] Edit its instructions… saves a new prompt version used by the next dictation.

@@ -140,8 +140,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
   - `DictationsView.swift`: Dictations: the band of figures, the table
     shown in batches, the edit sheet with To check's question, the player,
     error marks and the Delete sheet.
-  - `ModelsView.swift`: Models: the table, row details, the Swift Charts
-    chart and the combining prompt editor.
+  - `ModelsView.swift`: Models: each language's table with a column per
+    finished tune, row details and the combining prompt editor.
   - `SettingsViews.swift`: Settings' one page, key fields and the shortcut
     recorder.
   - `SystemIntegration.swift`: the global shortcut, paste, and the
