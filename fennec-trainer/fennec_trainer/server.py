@@ -132,13 +132,21 @@ def put_take(session_id: str, take_id: str, sha256: str | None, body: bytes) -> 
     return {"format": FORMAT, "take_id": take_id, "bytes": len(body), "sha256": sha256}
 
 
+def _hears(base: str, language) -> bool:
+    try:
+        models.check_language(base, language)
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
 def put_dataset(session_id: str, body) -> dict:
     """Freeze the session's takes and split them, once. Training reads what
     this writes: data/<digest>/takes.json and a 16 kHz WAV per take."""
     _id(session_id, "session ID")
     _fields(body, {"format", "language", "takes"})
-    if body["language"] != "en":
-        raise Problem(400, "unsupported_language", "Training forces English: language must be \"en\"")
+    if not any(_hears(base, body["language"]) for base in models.BASES):
+        raise Problem(400, "unsupported_language", "No base trains in this language")
     takes = body["takes"]
     if not isinstance(takes, list) or not takes:
         raise Problem(400, "invalid_request", "takes must be a nonempty list")
@@ -187,7 +195,8 @@ def put_dataset(session_id: str, body) -> dict:
             batch.put_file(io.BytesIO(take["wav"]), f"{data}/{take['id']}.wav")
     result = {"format": FORMAT, "session_id": session_id, "skipped": selection["skipped"],
               **{k: [t["id"] for t in selection[k]] for k in ("train", "dev", "heldout")}}
-    if not runs.put(f"dataset:{session_id}", {"sha256": digest, "data": data, "result": result}, skip_if_exists=True):
+    if not runs.put(f"dataset:{session_id}", {"sha256": digest, "data": data, "language": body["language"], "result": result},
+                    skip_if_exists=True):
         return answer(runs.get(f"dataset:{session_id}"))
     if runs.get(f"deleted:{session_id}"):
         runs.pop(f"dataset:{session_id}", None)
@@ -219,6 +228,8 @@ def put_run(run_id: str, body) -> dict:
     if (record := runs.get(key)) is None:
         if not (frozen := runs.get(f"dataset:{session_id}")):
             raise Problem(409, "dataset_not_frozen", "Freeze the session's dataset first")
+        if not _hears(body["base"], frozen.get("language", "en")):  # a dataset frozen before languages is English
+            raise Problem(400, "unsupported_language", "This base doesn't train in the dataset's language")
         # Not this run's own record: the same request racing this one may have just written it.
         if any(k.startswith("run:") and k != key and v["session_id"] == session_id
                and (v["base"], v["name"]) == (body["base"], body["name"]) for k, v in runs.items()):

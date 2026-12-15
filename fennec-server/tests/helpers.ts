@@ -161,9 +161,14 @@ export async function manifest(n: number, over: Record<string, unknown> = {}) {
   return { format: 1, language: "en", takes };
 }
 
-/** A session whose takes all arrived, with their audio in the fake store. */
-export async function arrivedSession(t: T, u: Awaited<ReturnType<typeof user>>, objects: Map<string, Uint8Array>, n = 4) {
-  const r = await u.call("POST", "/session", await manifest(n));
+/** A session whose takes all arrived, with their audio in the fake store; in Bulgarian, its texts in Cyrillic. */
+export async function arrivedSession(t: T, u: Awaited<ReturnType<typeof user>>, objects: Map<string, Uint8Array>, n = 4, language = "en") {
+  const m = await manifest(n);
+  if (language !== "en") {
+    m.language = language;
+    m.takes.forEach((take, i) => Object.assign(take, { text: `текст ${i}`, transcriptions: [{ model: "m", text: `чух ${i}` }] }));
+  }
+  const r = await u.call("POST", "/session", m);
   const sessionId = r.body.id as string;
   for (let i = 0; i < n; i++) {
     const a = await wav(i + 1);

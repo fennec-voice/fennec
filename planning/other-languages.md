@@ -285,32 +285,36 @@ Owned spec: `fennec-mac/docs/spec.md` › Exchange with fennec-trainer.
 ### PR 3: Trainer and server, training a session's language
 
 Owned docs: `fennec-trainer/docs/fine-tuning.md` › The server interface,
-and `fennec-server/docs/spec.md` › Training. The trainer's interface gets a
-new format number, and the fake trainer and both projects change together.
+and `fennec-server/docs/spec.md` › Training. The trainer's interface keeps
+format 1: a language it used to refuse is now accepted, and a refusal it
+already had (`unsupported_language`) now also covers a base. The fake
+trainer and both projects change together.
 
 - **Trainer:**
-  - `GET /v1/health` also returns the bases and the languages each hears.
-  - `PUT .../dataset` checks the language against the languages any base
-    hears, and stores it in the frozen dataset and `takes.json`.
-  - `PUT /v1/runs` refuses a base that doesn't hear the dataset's language
-    before any GPU starts.
+  - `PUT .../dataset` accepts a language some base trains in, and keeps it
+    with the frozen dataset and `takes.json`.
+  - `PUT /v1/runs` refuses a base that doesn't train in the dataset's
+    language before any GPU starts.
 - **Server:**
-  - An action reads the trainer's bases and languages when the trainer is
-    deployed or connected, and stores them, so Go (a mutation) checks them
-    in its transaction.
-  - Go offers and accepts only the bases that hear the session's language,
-    before reserving money.
+  - Its own list of the bases (`BASE_INFO`, with labels and time limits)
+    also lists the languages each trains in, as the app's catalog does.
+    (Changed from the first draft, where the trainer's health call listed
+    them and an action stored them: the server already keeps its own copy
+    of the bases, and the trainer refuses anything its list doesn't have,
+    so no contract change or stored copy is needed.)
+  - Go offers and accepts only the bases that train in the session's
+    language, before reserving money.
   - The dataset body sends the session's language.
-  - Run names include the language (`whisper bg v1`), so names never clash
-    between languages.
-  - The Train tab names the language.
+  - Run names in another language start with its code (`bg-v1`), so they
+    never read as English ones.
+  - The Train page names the language ("Train in Bulgarian").
 - **Server review page:**
   - Words include combining marks (`\p{M}`), and text is NFC-normalized
     for comparing. Offsets stay those of the original text, so marks land
     on the right letters.
-  - A language missing from the script table gets no other-language flag,
-    instead of being assumed Latin. The table gains the catalog's other
-    non-Latin languages (Tajik among them).
+  - The script table lists every language Fennec hears that isn't written
+    in Latin letters (the catalog's and Whisper's, Tajik among them), so
+    Latin stays the right default for any other.
 - **The app–server API stays format 1:** it already carries the session's
   language, and passes the package through without reading it.
 - **Tests:**
@@ -330,6 +334,10 @@ Owned spec: `fennec-mac/docs/spec.md`.
   rule, and the model is left without held-out dictations from it, rather
   than guessing. (Moved from PR 2: until this PR only English dictations
   score, so another language's split has nothing to find.)
+- **Language codes that differ between lists.** Some cloud models list
+  Norwegian Bokmål as `nb` and Javanese as `jv`, where Whisper (and so the
+  trainer and the server) says `no` and `jw`. A dictation's code is matched
+  to the trainer's in one place, so these languages can be trained too.
 - **Use:** a dictation in a language that can be trained is For training.
   Mixed, and a language no base hears, stay For training later.
 - **What trains and what scores are separate, and scores are per

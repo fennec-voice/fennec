@@ -28,8 +28,9 @@ import {
   audioKey,
   BASE_INFO,
   type Base,
-  BASES,
+  basesFor,
   costCents,
+  languageCode,
   currentSession,
   estimateSeconds,
   fail,
@@ -59,9 +60,6 @@ const MAX_HELDOUT = 4_000; // held-out take IDs kept, well within a Convex array
 const TRAINER_STATES = ["queued", "running", "packaging"] as const;
 const ENDED = ["succeeded", "failed", "cancelled", "no_improvement"] as const;
 
-/** The trainer trains English only for now (fennec-trainer's `unsupported_language`). */
-export const trainsLanguage = (language: string) => language.split("-")[0] === "en";
-
 async function spentCents(ctx: QueryCtx, userId: Id<"users">, month: string) {
   const rows = await ctx.db
     .query("spend")
@@ -81,7 +79,7 @@ async function goBlocked(ctx: QueryCtx, userId: Id<"users">, s: Doc<"sessions">)
   const no = (status: number, code: string, message: string) => ({ status, code, message });
   if (!(await trainerConfig(ctx, userId))) return no(503, "trainer_missing", "add a Modal token in the server's settings first");
   if (s.state !== "open") return no(409, s.state === "deleting" ? "deleting" : "finished", `the session is ${s.state}`);
-  if (!trainsLanguage(s.language)) return no(409, "unsupported_language", "training works on English sessions only for now; review still works");
+  if (basesFor(s.language).length === 0) return no(409, "unsupported_language", "no base model trains in this session's language; review still works");
   if (s.arrived < s.takesSent) return no(409, "not_arrived", `${s.takesSent - s.arrived} takes have not arrived yet`);
   if (s.dataset === "open" && s.approved === 0) return no(409, "no_takes", "approve some takes first");
   const runs = await ctx.db
@@ -95,7 +93,7 @@ async function goBlocked(ctx: QueryCtx, userId: Id<"users">, s: Doc<"sessions">)
 /**
  * Go (R18, R28..R30): one run per chosen base, one at a time: the first starts, the rest wait their
  * turn. Their highest costs (each base's time limit) are reserved together within the monthly limit.
- * Every take must have arrived and the session's language must be one the trainer trains.
+ * Every take must have arrived, and each base must train in the session's language.
  */
 export const go = mutation({
   args: { token: v.string(), bases: v.array(v.string()) },
@@ -106,6 +104,7 @@ export const go = mutation({
     const s = await ownSession(ctx, userId, ["open"]);
     const blocked = await goBlocked(ctx, userId, s);
     if (blocked) fail(blocked.status, blocked.code, blocked.message);
+    if (!chosen.every((b) => basesFor(s.language).includes(b as Base))) fail(400, "unsupported_language", "a chosen base model doesn't train in this session's language");
     const user = (await ctx.db.get(userId)) ?? notFound("user");
     const now = Date.now();
     const month = monthOf(now);
@@ -119,9 +118,12 @@ export const go = mutation({
       .collect();
     const runIds: string[] = [];
     for (const [i, base] of (chosen as Base[]).entries()) {
-      // The trainer refuses a base and name twice in a session, so each try gets the next name.
+      // The trainer refuses a base and name twice in a session, so each try gets the next name. Another
+      // language's names it (bg-v1), so its models never read as English's ones.
+      const code = languageCode(s.language);
+      const named = (k: number) => (code === "en" ? `v${k}` : `${code}-v${k}`);
       let n = earlier.filter((r) => r.base === base).length + 1;
-      while (earlier.some((r) => r.base === base && r.name === `v${n}`)) n++;
+      while (earlier.some((r) => r.base === base && r.name === named(n))) n++;
       const runId = newRunId();
       await ctx.db.insert("spend", { userId, month, runId, reservedCents: reserve[i], actualCents: null });
       await ctx.db.insert("runs", {
@@ -129,7 +131,7 @@ export const go = mutation({
         sessionId: s._id,
         runId,
         base,
-        name: `v${n}`,
+        name: named(n),
         maxSeconds: BASE_INFO[base].maxSeconds,
         state: "waiting",
         step: 0,
@@ -230,11 +232,11 @@ export const overview = query({
       fixed: frozen ? { at: s.frozenAt ?? null, takes, heldout: s.split?.heldout ?? null } : null,
       notArrived: s.takesSent - s.arrived,
       notLookedAt: s.pileLeft,
-      languageSupported: trainsLanguage(s.language),
+      languageSupported: basesFor(s.language).length > 0,
       trainer: (await trainerConfig(ctx, userId)) !== null,
       // Go is possible when this is null; otherwise why not ({code, message}).
       blocked: blocked && { code: blocked.code, message: blocked.message },
-      bases: BASES.map((base) => {
+      bases: basesFor(s.language).map((base) => {
         const about = estimateSeconds(base, takes);
         return { base, label: BASE_INFO[base].label, aboutSeconds: about, aboutCents: costCents(about), maxSeconds: BASE_INFO[base].maxSeconds, atMostCents: costCents(BASE_INFO[base].maxSeconds) };
       }),
@@ -372,7 +374,8 @@ export const datasetPage = internalQuery({
       .withIndex("by_session_dataset_pushed", (q) => q.eq("sessionId", sessionId).eq("inDataset", true))
       .paginate({ cursor, numItems: 500 });
     const takes = page.page.map((t) => ({ id: t.appId, text: t.datasetText ?? "", sha256: t.audioSha256 }));
-    return { takes, cursor: page.isDone ? null : page.continueCursor };
+    const s = (await ctx.db.get(sessionId)) ?? notFound("session"); // never a language guessed for a dataset
+    return { takes, language: languageCode(s.language), cursor: page.isDone ? null : page.continueCursor };
   },
 });
 
@@ -399,13 +402,15 @@ export const beforeSending = internalMutation({
 async function datasetBody(ctx: ActionCtx, sessionId: Id<"sessions">) {
   const takes: { id: string; text: string; sha256: string }[] = [];
   let cursor: string | null = null;
+  let language: string;
   do {
-    const page: { takes: typeof takes; cursor: string | null } = await ctx.runQuery(internal.training.datasetPage, { sessionId, cursor });
+    const page: { takes: typeof takes; language: string; cursor: string | null } = await ctx.runQuery(internal.training.datasetPage, { sessionId, cursor });
     takes.push(...page.takes);
+    language = page.language;
     cursor = page.cursor;
   } while (cursor);
   takes.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { body: JSON.stringify({ format: 1, language: "en", takes }), ids: new Set(takes.map((t) => t.id)) };
+  return { body: JSON.stringify({ format: 1, language, takes }), ids: new Set(takes.map((t) => t.id)) };
 }
 
 /**

@@ -373,11 +373,30 @@ test("a take the trainer refuses for a deleted session fails the run; dataset_fr
   const b = await user(t, "b");
   const sb = await arrivedSession(t, b, objects);
   // The trainer froze this dataset already (a reply was lost): pushes answer 409 dataset_frozen.
-  trainer.datasets.set(sb, { digest: "other", result: {} });
+  trainer.datasets.set(sb, { digest: "other", language: "en", result: {} });
   await go(t, b.token);
   await settle(t);
   // The dataset request then finds a different dataset frozen, and refuses it: nothing is assumed.
   expect((await runs(t)).find((r) => r.userId === b.userId)).toMatchObject({ state: "failed", error: { code: "dataset_frozen" } });
+});
+
+test("a session in another language trains on the bases that hear it, with names and a package in its language", async () => {
+  const { t, objects, trainer } = setup();
+  const a = await user(t, "a");
+  const sid = await arrivedSession(t, a, objects, 5, "bg"); // take-0 to review, take-1..4 approved
+  const overview = await t.query(api.training.overview, { token: a.token });
+  expect(overview?.blocked).toBeNull();
+  expect(overview?.bases.map((b) => b.base)).toEqual([TURBO, "whisper-large-v3"]); // Voxtral Mini doesn't hear Bulgarian
+  await expect(go(t, a.token, ["voxtral-mini-3b"])).rejects.toThrow(/doesn't train in this session's language/);
+  await expect(go(t, a.token, [TURBO, "voxtral-mini-3b"])).rejects.toThrow(/doesn't train in this session's language/);
+  expect(await spend(t)).toEqual([]); // refused whole: nothing reserved
+  expect(await runs(t)).toEqual([]);
+  await go(t, a.token);
+  await settle(t);
+  expect(trainer.datasets.get(sid)?.language).toBe("bg");
+  expect((await runs(t)).map((r) => [r.name, r.state])).toEqual([["bg-v1", "succeeded"]]);
+  const models = (await a.call("GET", "/session/models")).body.models as { package: { manifest: Record<string, unknown> } }[];
+  expect(models[0].package.manifest).toMatchObject({ format: 2, language: "bg", name: `${TURBO} bg-v1` });
 });
 
 test("Go is refused without a trainer, before every take arrived, for another language, without approved takes, for a bad base", async () => {
@@ -389,14 +408,14 @@ test("Go is refused without a trainer, before every take arrived, for another la
   await t.finishAllScheduledFunctions(vi.runAllTimers);
 
   const b = await user(t, "b");
-  const r = await b.call("POST", "/session", { ...(await manifest(2)), language: "bg" });
+  const r = await b.call("POST", "/session", { ...(await manifest(2)), language: "ja" }); // written without spaces: no base trains it
   expect(r.status).toBe(201);
   for (let i = 0; i < 2; i++) {
     const w = await wav(i + 1);
     objects.set(`${b.userId}/${r.body.id as string}/take-${i}.wav`, w.bytes);
     await b.call("POST", `/session/takes/take-${i}/uploaded`, { sha256: w.sha256, bytes: w.bytes.byteLength });
   }
-  await expect(go(t, b.token)).rejects.toThrow(/English sessions only/);
+  await expect(go(t, b.token)).rejects.toThrow(/no base model trains in this session's language/);
   expect((await t.query(api.training.overview, { token: b.token }))?.blocked?.code).toBe("unsupported_language");
 
   const c = await user(t, "c");
@@ -470,12 +489,12 @@ test("kick reads the held-out takes of a session frozen without them, read only,
   // An answer that doesn't fit the session's dataset is never kept, and asked again.
   await forget();
   const result = frozen?.result as { train: string[] };
-  trainer.datasets.set(sid, { digest: "x", result: { ...result, heldout: [result.train[0]] } });
+  trainer.datasets.set(sid, { digest: "x", language: "en", result: { ...result, heldout: [result.train[0]] } });
   await ask();
-  trainer.datasets.set(sid, { digest: "x", result: { ...result, heldout: ["not-in-it"] } });
+  trainer.datasets.set(sid, { digest: "x", language: "en", result: { ...result, heldout: ["not-in-it"] } });
   vi.advanceTimersByTime(11 * 60_000);
   await ask();
-  trainer.datasets.set(sid, { digest: "x", result: { ...result, session_id: "other" } });
+  trainer.datasets.set(sid, { digest: "x", language: "en", result: { ...result, session_id: "other" } });
   vi.advanceTimersByTime(11 * 60_000);
   await ask();
   expect((await session(t)).heldoutTakes).toBeUndefined();
@@ -534,7 +553,7 @@ test("a dataset answer the server can't read freezes the session without counts 
     const s = await ctx.db.query("sessions").first();
     if (s) await ctx.db.patch(s._id, { dataset: "pushing", split: undefined, heldoutTakes: undefined, heldoutAskedAt: Date.now() });
   });
-  trainer.datasets.set(sid, { digest, result: null });
+  trainer.datasets.set(sid, { digest, language: "en", result: null });
   await go(t, a.token);
   await settle(t);
   const s = await session(t);

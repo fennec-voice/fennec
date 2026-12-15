@@ -155,7 +155,9 @@ export function Train({ token, session, go }: { token: string; session: Session;
   const o = useQuery(api.training.overview, { token });
   const goM = useMutation(api.training.go);
   const cancelM = useMutation(api.training.cancelRun);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(["whisper-large-v3-turbo"]));
+  // English starts on turbo; another language on large-v3, which heard the owner's Bulgarian far better
+  // before training (planning/other-languages.md).
+  const [picked, setPicked] = useState<Set<string>>(() => new Set([session.language.split("-")[0] === "en" ? "whisper-large-v3-turbo" : "whisper-large-v3"]));
   const [error, setError] = useState<string | null>(null);
   const [cancel, setCancel] = useState<Run | null>(null);
   const [retry, setRetry] = useState<Run | null>(null);
@@ -197,11 +199,14 @@ export function Train({ token, session, go }: { token: string; session: Session;
   const showChoose = o.trainer && session.state === "open" && !active && o.languageSupported;
   const monthBar = <Bar label="This month" count={`${money(o.month.spentCents)} of ${money(o.month.limitCents)}`} of={o.month.limitCents} done={o.month.spentCents} />;
   const baseOf = (r: Run) => o.bases.find((b) => b.base === r.base);
+  // The session's language by name ("Bulgarian"): each session trains models of its one language.
+  const code = session.language.split("-")[0];
+  const languageName = new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
 
   return (
     <div className="narrow wide">
       <div className="pagehead">
-        <h1>Train</h1>
+        <h1>{code === "en" ? "Train" : `Train in ${languageName}`}</h1>
       </div>
       <div className="line">
         <span>
@@ -249,7 +254,7 @@ export function Train({ token, session, go }: { token: string; session: Session;
       {!o.languageSupported && (
         <div className="line">
           <Glyph name="globe" tone="sec" />
-          <span>Training works on English sessions only for now.</span>
+          <span>No base model trains in {languageName}.</span>
         </div>
       )}
 
@@ -313,7 +318,11 @@ export function Train({ token, session, go }: { token: string; session: Session;
                           <div className="sub num">
                             {count(r.longLeftOut)} long {r.longLeftOut === 1 ? "take" : "takes"} left out
                             <Info label="About long takes left out">
-                              <p>Takes over 30 seconds are cut at pauses for training, and these had no pause where the text could be cut safely.</p>
+                              <p>
+                                {code === "en"
+                                  ? "Takes over 30 seconds are cut at pauses for training, and these had no pause where the text could be cut safely."
+                                  : `Takes over 30 seconds are left out of training in ${languageName} for now.`}
+                              </p>
                             </Info>
                           </div>
                         )}

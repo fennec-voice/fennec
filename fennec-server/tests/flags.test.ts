@@ -15,6 +15,26 @@ test("words keep their offsets and fold case and apostrophes for comparing", () 
   ]);
 });
 
+test("a decomposed letter stays in its word, at its own offsets, and compares as the composed one", () => {
+  const decomposed = "Здравей свят".normalize("NFD"); // й is и and a combining breve
+  const [first, second] = words(decomposed);
+  expect(first).toMatchObject({ text: decomposed.slice(0, 8), norm: "здравей", start: 0, end: 8 });
+  expect(second).toMatchObject({ norm: "свят", start: 9, end: 13 });
+  // Composed in one, decomposed in the others: the same words, nothing disputed.
+  expect(review(decomposed, ["здравей свят", "Здравей свят"]).score).toBe(0);
+  // Every model heard the same other word, one of them decomposed: still one word, so it gets a second look,
+  // and the disputed word after decomposed text keeps its offsets in the text as written.
+  const text = `${decomposed} кафе`;
+  const r = review(text, [`здравей свят край`, `${decomposed} ${"край".normalize("NFD")}`]);
+  expect(r.disputed.map((d) => [text.slice(d.start, d.end), d.heard.map((h) => h.models)])).toEqual([["кафе", [2]]]);
+  expect(secondLook(r)).toBe(true);
+});
+
+test("a mark alone, such as an emoji's variation selector, is no word", () => {
+  expect(words("I ❤️ tea").map((w) => w.text)).toEqual(["I", "tea"]);
+  expect(review("I ❤️ tea", ["I tea", "I tea"]).score).toBe(0);
+});
+
 test("align: substitutions, missing words and extra words", () => {
   const a = align(["book", "the", "physio"], ["book", "a", "fizzy", "oh"]);
   expect(a.distance).toBe(3);
@@ -97,4 +117,9 @@ test("other language: the text, or at least half of the transcripts, in a script
   expect(otherLanguage("bg", "Good morning everyone", ["Добро утро"])).toBe(true);
   expect(otherLanguage("sr", "Dobro jutro", ["Добро јутро"])).toBe(false);
   expect(otherLanguage("en", "ok", ["да"])).toBe(false); // too short to tell
+  // Every language Fennec hears in another script has it: Tajik's Cyrillic, Tamil's own, Amharic's Ethiopic.
+  expect(otherLanguage("tg", "Субҳ ба хайр", ["субҳ ба хайр"])).toBe(false);
+  expect(otherLanguage("ta", "காலை வணக்கம்", ["காலை வணக்கம்"])).toBe(false);
+  expect(otherLanguage("am", "እንደምን አደርክ", ["እንደምን አደርክ"])).toBe(false);
+  expect(otherLanguage("ta", "Good morning everyone", ["good morning everyone"])).toBe(true);
 });

@@ -22,6 +22,17 @@ const MAX_JSON_BYTES = 64 * 2 ** 20;
 const MAX_TEXT = 20000;
 const LINK_SECONDS = 15 * 60;
 const BASES = ["whisper-large-v3-turbo", "whisper-large-v3", "voxtral-mini-3b"];
+// The real one's languages (models.BASES): Whisper's tokenizer's and Voxtral Mini's model card's eight,
+// never one written without spaces.
+const WHISPER_LANGUAGES = (
+  "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml " +
+  "cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am " +
+  "yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue"
+).split(" ");
+const UNSPACED = ["ja", "zh", "th", "lo", "km", "my", "bo", "yue"];
+const hears = (base: string, language: unknown) =>
+  typeof language === "string" && !UNSPACED.includes(language) &&
+  (base.startsWith("whisper") ? WHISPER_LANGUAGES : ["en", "es", "fr", "pt", "hi", "de", "nl", "it"]).includes(language);
 const BASE_BYTES = 1_617_000_000; // about Whisper large-v3-turbo's files, downloaded on a first run
 
 export type Knobs = {
@@ -126,7 +137,7 @@ const normalize = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, "
 export function fakeTrainer(secret: string, knobs: Partial<Knobs> = {}) {
   const k: Knobs = { outcome: "succeeded", stepMs: 300, steps: 20, epochs: 4, phaseMs: null, minTakes: 3, down: false, asleep: 0, dropNextRunReply: false, slowDelete: false, packageBytes: 1024 * 1024, publicUrl: null, ...knobs };
   const takes = new Map<string, Map<string, Uint8Array>>(); // session -> take -> WAV
-  const datasets = new Map<string, { digest: string; result: unknown }>();
+  const datasets = new Map<string, { digest: string; language: string; result: unknown }>();
   const deleted = new Set<string>();
   const runs = new Map<string, Run>();
   const stats = { runs_started: 0, run_requests: 0, take_puts: 0, max_parallel_takes: 0, cancels: 0 };
@@ -157,7 +168,7 @@ export function fakeTrainer(secret: string, knobs: Partial<Knobs> = {}) {
   async function putDataset(sid: string, raw: unknown) {
     id(sid, "session ID");
     const body = fields(raw, ["format", "language", "takes"]);
-    if (body.language !== "en") throw new Problem(400, "unsupported_language", 'Training forces English: language must be "en"');
+    if (!BASES.some((b) => hears(b, body.language))) throw new Problem(400, "unsupported_language", "No base trains in this language");
     const list = body.takes;
     if (!Array.isArray(list) || list.length === 0) throw new Problem(400, "invalid_request", "takes must be a nonempty list");
     for (const t of list as unknown[]) {
@@ -198,7 +209,7 @@ export function fakeTrainer(secret: string, knobs: Partial<Knobs> = {}) {
       dev: keyed.slice(0, n).map((t) => t.id),
       heldout: keyed.slice(n, 2 * n).map((t) => t.id),
     };
-    datasets.set(sid, { digest, result });
+    datasets.set(sid, { digest, language: body.language as string, result });
     return result;
   }
 
@@ -209,7 +220,9 @@ export function fakeTrainer(secret: string, knobs: Partial<Knobs> = {}) {
       r.file = new Uint8Array(k.packageBytes);
       for (let o = 0; o < r.file.length; o += 65536) crypto.getRandomValues(r.file.subarray(o, o + 65536) as Uint8Array<ArrayBuffer>);
       const files = [{ path: "ggml-model.bin", bytes: r.file.length, sha256: await sha256(r.file) }];
-      const manifest = { format: 1, name: `${r.base} ${r.name}`, base: r.base, runtime: "whisper.cpp", files, trained_on: [`fennec-server-${r.session_id}`], heldout_wer: null, created_at: iso(Date.now() / 1000) };
+      // An English package is format 1; another language's is format 2 with its language.
+      const language = datasets.get(r.session_id)?.language ?? "en";
+      const manifest = { ...(language === "en" ? { format: 1 } : { format: 2, language }), name: `${r.base} ${r.name}`, base: r.base, runtime: "whisper.cpp", files, trained_on: [`fennec-server-${r.session_id}`], heldout_wer: null, created_at: iso(Date.now() / 1000) };
       result = { heldout_wer: { base: 0.6, adapter: 0.25 }, package: { manifest, files } };
     }
     r.end ??= { state, error, gpu_seconds: gpuSeconds, result };
@@ -322,6 +335,7 @@ export function fakeTrainer(secret: string, knobs: Partial<Knobs> = {}) {
       const sid = body.session_id as string;
       if (deleted.has(sid)) throw new Problem(409, "session_deleted", "The session was deleted");
       if (!datasets.has(sid)) throw new Problem(409, "dataset_not_frozen", "Freeze the session's dataset first");
+      if (!hears(body.base as string, datasets.get(sid)?.language)) throw new Problem(400, "unsupported_language", "This base doesn't train in the dataset's language");
       if ([...runs.values()].some((r) => r.id !== runId && r.session_id === sid && r.base === body.base && r.name === body.name)) {
         throw new Problem(409, "name_taken", "This session already has a run of this base with this name");
       }

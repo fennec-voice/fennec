@@ -17,13 +17,18 @@ export const SECOND_LOOK_FROM = 2;
 
 export type Word = { text: string; norm: string; start: number; end: number };
 
-const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+// Letters with their combining marks (a decomposed й is и and a breve), so a mark never splits a word;
+// a word starts with a letter or number, so a mark alone (an emoji's variation selector) is none.
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
 
-/** The words of a text, with their character offsets and a form for comparing (case and apostrophes folded). */
+/**
+ * The words of a text, with their character offsets in the text as written and a form for comparing
+ * (composed, so composed and decomposed spellings match; case and apostrophes folded).
+ */
 export function words(text: string): Word[] {
   return [...text.matchAll(WORD)].map((m) => ({
     text: m[0],
-    norm: m[0].toLowerCase().replace(/’/g, "'"),
+    norm: m[0].normalize("NFC").toLowerCase().replace(/’/g, "'"),
     start: m.index,
     end: m.index + m[0].length,
   }));
@@ -75,7 +80,7 @@ export type Review = {
 };
 
 function tally(into: Map<string, Heard>, said: string) {
-  const key = said.toLowerCase();
+  const key = said.normalize("NFC").toLowerCase(); // composed or not, the same word heard
   const h = into.get(key);
   if (h) h.models++;
   else into.set(key, { text: said, models: 1 });
@@ -136,18 +141,29 @@ export function secondLook(r: Review): boolean {
 
 // ---- other language -------------------------------------------------------------------------------
 
-const SCRIPTS = ["Latin", "Cyrillic", "Greek", "Arabic", "Hebrew", "Han", "Hiragana", "Katakana", "Hangul", "Devanagari", "Thai", "Georgian", "Armenian"] as const;
+const SCRIPTS = [
+  "Latin", "Cyrillic", "Greek", "Arabic", "Hebrew", "Han", "Hiragana", "Katakana", "Hangul", "Devanagari", "Thai", "Georgian", "Armenian",
+  "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Gujarati", "Gurmukhi", "Oriya", "Sinhala", "Myanmar", "Khmer", "Lao", "Tibetan",
+  "Ethiopic", "Thaana",
+] as const;
 type Script = (typeof SCRIPTS)[number];
 const SCRIPT_RE = Object.fromEntries(SCRIPTS.map((s) => [s, new RegExp(`\\p{Script=${s}}`, "u")])) as Record<Script, RegExp>;
 
+// Every language Fennec hears that isn't written in Latin letters (its catalog's and Whisper's); any
+// other is Latin. A language missing here would see its own script as foreign and every take set aside.
 const LANGUAGE_SCRIPTS: Record<string, Script[]> = {
   bg: ["Cyrillic"], ru: ["Cyrillic"], uk: ["Cyrillic"], be: ["Cyrillic"], mk: ["Cyrillic"], kk: ["Cyrillic"], mn: ["Cyrillic"],
+  tg: ["Cyrillic"], tt: ["Cyrillic"], ba: ["Cyrillic"], ky: ["Cyrillic"],
   sr: ["Cyrillic", "Latin"],
   el: ["Greek"],
-  ar: ["Arabic"], fa: ["Arabic"], ur: ["Arabic"],
+  ar: ["Arabic"], fa: ["Arabic"], ur: ["Arabic"], ps: ["Arabic"], sd: ["Arabic"], ug: ["Arabic"],
+  ks: ["Arabic", "Devanagari"], ku: ["Latin", "Arabic"], uz: ["Latin", "Cyrillic"],
   he: ["Hebrew"], yi: ["Hebrew"],
-  zh: ["Han"], ja: ["Han", "Hiragana", "Katakana"], ko: ["Hangul", "Han"],
-  hi: ["Devanagari"], mr: ["Devanagari"], ne: ["Devanagari"],
+  zh: ["Han"], yue: ["Han"], ja: ["Han", "Hiragana", "Katakana"], ko: ["Hangul", "Han"],
+  hi: ["Devanagari"], mr: ["Devanagari"], ne: ["Devanagari"], sa: ["Devanagari"],
+  bn: ["Bengali"], as: ["Bengali"], ta: ["Tamil"], te: ["Telugu"], kn: ["Kannada"], ml: ["Malayalam"], gu: ["Gujarati"],
+  pa: ["Gurmukhi", "Arabic"], or: ["Oriya"], si: ["Sinhala"], my: ["Myanmar"], km: ["Khmer"], lo: ["Lao"], bo: ["Tibetan"],
+  am: ["Ethiopic"], dv: ["Thaana"],
   th: ["Thai"], ka: ["Georgian"], hy: ["Armenian"],
 };
 

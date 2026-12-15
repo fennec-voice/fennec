@@ -283,7 +283,9 @@ speech model runs on the server (R12). The rules live in one module,
 tuned on real data.
 
 - **Second look.** The text is aligned word by word with each model's
-  transcript (case-folded, punctuation ignored). A word of the text is
+  transcript (case-folded, punctuation ignored, composed: a letter written
+  with a combining mark, such as a decomposed й, is one letter of its word,
+  whose offsets stay those of the text as written). A word of the text is
   *disputed* when at most half of the models heard it as written; a place
   between words is disputed when more than half of the models heard words
   there that the text lacks. Extra words next to a misheard word belong to it
@@ -295,7 +297,8 @@ tuned on real data.
 - **Other language.** The text, or at least half of the transcripts with 3
   letters or more, are mostly in a script the session's language does not use
   (Cyrillic in an English session; the language's primary subtag picks the
-  script, Latin by default). Such a take starts as left out and gets no second
+  script: every language Fennec hears that isn't written in Latin letters is
+  listed with its own, and any other is Latin). Such a take starts as left out and gets no second
   look (its marks would cover every word). The app hears of that leaving out
   only once the user has looked at the take.
 - A take reviewed in an earlier session (the manifest's `reviewed`) gets no
@@ -328,7 +331,7 @@ session; another user's IDs answer as unknown ones do. Queries are reactive.
 | `web:setView` | keeps the page's place (take, sort, filters, search) with the session |
 | `web:collect` | the Session page: changes not in Fennec yet (by text, left out, approved), how many takes Fennec has, each model and whether it is in Fennec, the runs Finish would stop |
 | `web:finish`, `web:reopen`, `web:deleteNow` | Finish (naming the models not wanted, so deletion does not wait for them), Reopen, Delete now |
-| `training:overview` | the Train page: approved takes and minutes; when the takes were fixed and how many held-out takes score every model; how many takes have not arrived or not been looked at; per base the estimate and the cap (`aboutSeconds`, `aboutCents`, `maxSeconds`, `atMostCents`); this month's spend and limit; why Go is blocked (`{code, message}` or null); each run with its state, phase and when it began, takes sent of all, epoch, step, loss, error, cost and model (scores, in Fennec, best) |
+| `training:overview` | the Train page: approved takes and minutes; when the takes were fixed and how many held-out takes score every model; how many takes have not arrived or not been looked at; per base that trains in the session's language, the estimate and the cap (`aboutSeconds`, `aboutCents`, `maxSeconds`, `atMostCents`); this month's spend and limit; why Go is blocked (`{code, message}` or null); each run with its state, phase and when it began, takes sent of all, epoch, step, loss, error, cost and model (scores, in Fennec, best) |
 | `training:go`, `training:cancelRun` | Go with one or more bases (Try again is Go with one), Cancel |
 | `settings:get` | Settings: Modal's state, the token ID's last 4 characters, the deployed trainer's version and any error, the key's last 4 characters, the monthly limit and this month's spend, reading preferences |
 | `settings:connectModal`, `settings:removeModal`, `settings:setMonthlyLimit`, `settings:setPrefs`, `settings:replaceKey` | Connect or Replace the Modal token, Remove it, the limit, text size, slow playback and the budget card, Replace the key |
@@ -342,15 +345,19 @@ Fennec again.
 
 The client of contract 2. **Go** (`training:go`) checks, in one transaction:
 the trainer is configured; each base is one of `whisper-large-v3-turbo`,
-`whisper-large-v3`, `voxtral-mini-3b`; the session is open and its language
-English (the trainer trains English only for now: `unsupported_language`;
-other sessions can still be reviewed); every take has arrived
+`whisper-large-v3`, `voxtral-mini-3b`; the session is open; some base trains
+in its language (`409 unsupported_language` otherwise; its takes can still
+be reviewed) and each chosen base does (`400 unsupported_language`): the
+languages each base trains in are fennec-trainer's (Whisper's 100, Voxtral
+Mini's eight), never one written without spaces between words, and the
+trainer refuses any other too; every take has arrived
 (`not_arrived`); there are approved takes; the user has no run going or
 waiting (R30); and the month's spend plus the highest cost of every chosen
 run stays within the monthly limit (R29). It then reserves those costs and
 stores one run per base, each with a new ID (`run_…`) and a name unique per
 base in the session (`v1`, `v2`, …, so trying again after a failure is never
-`name_taken`). Runs go one at a time: the first starts, the others wait and
+`name_taken`; in another language prefixed with its code, `bg-v1`, so its
+models never read as English ones). Runs go one at a time: the first starts, the others wait and
 start when the one before ends.
 
 Starting a run:
@@ -367,8 +374,8 @@ Starting a run:
    …) fails the run. A push longer than five minutes goes on in a fresh
    action.
 3. **Dataset**: the session's dataset becomes `sent` *before* `PUT
-   /v1/sessions/{session}/dataset` (the same body every time, takes sorted by
-   ID); on `200` it is `frozen`, with its split's counts and its held-out
+   /v1/sessions/{session}/dataset` (the same body every time, with the
+   session's language, takes sorted by ID); on `200` it is `frozen`, with its split's counts and its held-out
    take IDs (the app's IDs, which no model of the session trained on). The
    answer is checked whole first: a format-1 object for this session with
    `train`, `dev` and `heldout` arrays of IDs; one that isn't (a `2xx` that
@@ -600,7 +607,11 @@ a session, only Settings.
   count), a take, a marked word, typed, several chosen, the end of the
   pile, finished (read-only, with Reopen). Under 1100 px the
   take opens over the table (↩) and Esc returns to the same row.
-- **Train** (`/train`): approved takes and minutes, when the takes were
+- **Train** (`/train`; "Train in Bulgarian" for a session in another
+  language, which only the bases that train in it are offered for, with
+  Whisper large-v3 chosen at first instead of turbo, or "No base model trains
+  in …" when none does; there, long takes left out are explained as left out
+  in that language for now): approved takes and minutes, when the takes were
   fixed, how many have not arrived (Go waits for them) or not been looked
   at; the base models with their training time and cost (about, at most),
   At most for the choice, this month's spend and Go ⌘↩; over the limit, Go
