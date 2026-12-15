@@ -68,7 +68,7 @@ def test_each_text_always_lands_in_the_same_slice():
 def test_prepare_splits_every_take_once_and_keeps_near_duplicates_out_of_training(monkeypatch):
     texts = ["Dev words here.", "Held-out words here.", "Held out words here!", "Dev word here", "Something else entirely."]
     slices = {"dev words here": "dev", "held-out words here": "heldout"}
-    monkeypatch.setattr(export, "_slice", lambda text: slices.get(text.lower().rstrip(".!"), "train"))
+    monkeypatch.setattr(export, "_slice", lambda text, language="en": slices.get(text.lower().rstrip(".!"), "train"))
     train, dev, heldout, near = export.prepare([{"id": i, "text": t} for i, t in enumerate(texts)])
     assert [t["id"] for t in dev] == [0] and [t["id"] for t in heldout] == [1]
     # "Held out words here!" and "Dev word here" closely resemble the held-out and dev texts.
@@ -76,7 +76,7 @@ def test_prepare_splits_every_take_once_and_keeps_near_duplicates_out_of_trainin
 
 
 def test_prepare_needs_takes_in_every_slice(monkeypatch):
-    monkeypatch.setattr(export, "_slice", lambda text: "train")
+    monkeypatch.setattr(export, "_slice", lambda text, language="en": "train")
     with pytest.raises(ValueError, match="Too few usable takes"):
         export.prepare([{"id": i, "text": t} for i, t in enumerate(distinct_texts(5))])
 
@@ -120,3 +120,48 @@ SLICE_VECTORS = [
 def test_the_slice_of_a_text_is_pinned_for_fennec(text, normalized, slice_):
     assert evaluate.normalize(text) == normalized
     assert export._slice(text) == slice_
+
+
+def test_another_language_keeps_its_letters_marks_and_diacritics_when_normalized():
+    import unicodedata
+
+    # Composed or decomposed, й stays й, and a й/и mistake still counts.
+    for text in ("Здравей, свят!", unicodedata.normalize("NFD", "Здравей, свят!")):
+        assert evaluate.normalize(text, "bg") == "здравей свят"
+    assert evaluate.normalize("Здравей", "bg") != evaluate.normalize("Здравеи", "bg")
+    assert evaluate.normalize("Čeština je hezká.", "cs") == "čeština je hezká"
+    assert evaluate.normalize("की बात", "hi") == "की बात"
+    assert evaluate.normalize("Ελληνικά (ά)", "el") == "ελληνικά ά"
+    assert evaluate.normalize("Здравей", "en") == "здравеи"  # English's normalizer strips them
+    # A decomposed capital is composed before camelCase splitting, so it splits no word.
+    assert evaluate.normalize(unicodedata.normalize("NFD", "autoÉcole"), "fr") == evaluate.normalize("autoÉcole", "fr") == "autoécole"
+
+
+# Another language's slices, pinned like English's: a later export must never move a take.
+OTHER_SLICE_VECTORS = [
+    ("fr", "Déjà vu.", "déjà vu", "heldout"),  # English's normalizer puts it in train
+    ("fr", "Où est la gare ?", "où est la gare", "train"),  # and this in held-out
+    ("hi", "की बात है", "की बात है", "train"),  # and this in dev
+    ("bg", "Здравей, свят!", "здравей свят", "train"),
+    ("bg", "Добро утро.", "добро утро", "dev"),
+    ("cs", "Čeština je hezká.", "čeština je hezká", "heldout"),
+]
+
+
+@pytest.mark.parametrize("language, text, normalized, slice_", OTHER_SLICE_VECTORS)
+def test_another_languages_slice_is_pinned(language, text, normalized, slice_):
+    assert evaluate.normalize(text, language) == normalized
+    assert export._slice(text, language) == slice_
+
+
+def test_another_languages_takes_are_split_by_their_own_normalized_text():
+    import unicodedata
+
+    # distinct_texts' words, each letter moved into Cyrillic, with й in every text
+    texts = [t.translate(str.maketrans("abcdefghijklmnopqrstuvwxyz", "абцдефгхийклмнопярстуввхъз")) + " й."
+             for t in distinct_texts(200)]
+    for text in texts:
+        assert export._slice(text, "bg") == export._slice(unicodedata.normalize("NFD", text).upper(), "bg")
+    takes = [{"id": f"t{i}", "text": t, "wav": b""} for i, t in enumerate(texts)]
+    selection, _ = export.select(takes, {}, {"path": "x", "manifest_sha256": "0"}, "bg")
+    assert selection["language"] == "bg" and all(selection[k] for k in ("train", "dev", "heldout"))

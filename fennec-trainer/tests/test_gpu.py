@@ -59,7 +59,7 @@ def test_voxtral_export_rejects_unsafe_names_before_remote_access(volume):
 
 def test_training_uploads_the_selected_takes_and_runs_remotely(tmp_path, volume, monkeypatch):
     cycle = iter(["dev", "heldout", "train", "train"])
-    monkeypatch.setattr(export, "_slice", lambda text: next(cycle))
+    monkeypatch.setattr(export, "_slice", lambda text, language="en": next(cycle))
     root = write_export(tmp_path / "export", [{"text": t} for t in distinct_texts(4)])
     calls = []
     monkeypatch.setattr(gpu.app, "run", lambda **kw: nullcontext())
@@ -77,7 +77,7 @@ def test_training_uploads_the_selected_takes_and_runs_remotely(tmp_path, volume,
 
 def test_a_run_that_finished_remotely_is_fetched_not_retrained(tmp_path, volume, monkeypatch):
     texts = distinct_texts(4)
-    monkeypatch.setattr(export, "_slice", lambda text: {texts[0]: "dev", texts[1]: "heldout"}.get(text, "train"))
+    monkeypatch.setattr(export, "_slice", lambda text, language="en": {texts[0]: "dev", texts[1]: "heldout"}.get(text, "train"))
     root = write_export(tmp_path / "export", [{"text": t} for t in texts])
     remote = "models/finetunes/voxtral-mini-3b/v1"
     volume.files[f"{remote}/adapter_config.json"] = b"{}"

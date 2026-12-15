@@ -25,6 +25,15 @@ All bases run through Hugging Face `transformers` + `peft` on a rented NVIDIA GP
 | `whisper-large-v3` | `openai/whisper-large-v3`, MIT, 3.1 GB | encoder-decoder | 57.7M |
 | `voxtral-mini-3b` | `mistralai/Voxtral-Mini-3B-2507`, Apache-2.0, 9.4 GB | audio encoder + language model | 77.7M |
 
+Each model is trained in one language, which its base must hear and which is
+written with spaces between words (word error rate can't score Japanese,
+Chinese, Cantonese, Thai, Lao, Khmer, Burmese or Tibetan). Whisper hears its
+tokenizer's 100 languages; Voxtral Mini the eight on its model card (en, es, fr,
+pt, hi, de, nl, it). The lists are `models.BASES`; any other language is
+refused before training starts. The takes' language comes with them in
+`takes.json` (English when it has none). Until the export and the server
+interface carry a language, both train in English.
+
 LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: `q_proj`, `k_proj`, `v_proj`, `out_proj`, `fc1`, `fc2` of the Whisper-style audio encoder and decoder, plus `o_proj`, `gate_proj`, `up_proj`, `down_proj` of Voxtral's language model.
 
 ## Data
@@ -45,16 +54,26 @@ LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: 
   a re-import or a new export never moves an earlier take. Dev picks the
   epoch; held-out only reports the result. A run without takes in all three
   slices is refused: import more dictations. The rule (`export._slice`: the
-  SHA-256 of `evaluate.normalize(text)` in UTF-8, its first 8 bytes
+  SHA-256 of `evaluate.normalize(text, language)` in UTF-8, its first 8 bytes
   big-endian over 2^64, dev below `DEV_SHARE`, held-out below `DEV_SHARE +
   HELDOUT_SHARE`) is mirrored by the Fennec app (fennec-mac's
   `TrainerSplit.swift`, Whisper's English normalizer ported with it), which
-  works out a model's held-out dictations by it when no server listed them,
+  works out an English model's held-out dictations by it when no server listed them,
   conservatively (only on texts of Latin characters, general punctuation
   and €, whose every version it holds out).
   Changing the rule, the normalizer or its `whisper-normalizer` version needs
   both sides: the same vectors are pinned in `tests/test_export.py` and the
   app's `TrainerSliceTests.swift`.
+- **Normalizing:** English uses Whisper's English normalizer
+  (`EnglishTextNormalizer`), which also turns spelled-out numbers into digits
+  and strips diacritics. Every other language uses the composed (NFC) text and
+  Whisper's basic normalizer with `preserve_marks`: lowercase, no punctuation,
+  but every letter's diacritics and marks kept (й, č, Hindi vowel signs), so a
+  й/и mistake still counts. Outside English, a number said as words isn't
+  turned into digits and counts as a mistake, and an apostrophe written as
+  `'` splits a word that `ʼ` (a letter) keeps whole. Both strip parentheses first
+  and split camelCase words. The same normalizer scores WER, hashes the
+  split and finds near-duplicates.
 - **Near-duplicates:** a training take whose normalized text is 0.8 or more
   similar to any dev or held-out text is left out of training and counted
   under `skipped.near_dev_or_heldout`, so neither slice is scored on words the
@@ -63,13 +82,13 @@ LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: 
 ## Training
 
 - Base weights in bfloat16; LoRA weights in float32; AdamW, learning rate 1e-4.
-- Whisper learns the reference text after its prefix tokens (English, transcribe, no timestamps). Voxtral sees its own transcription request (the same prompt used at inference, language forced to English) followed by the reference text and `</s>`; the loss covers the text and end token only.
+- Whisper learns the reference text after its prefix tokens (the takes' language, transcribe, no timestamps). Voxtral sees its own transcription request (the same prompt used at inference, the takes' language forced) followed by the reference text and `</s>`; the loss covers the text and end token only.
 - Whisper's training windows must be at most 30 seconds; longer training
   takes are split ([Long dictations](#long-dictations)). Dev and held-out takes
   are never split: scoring keeps long audio whole.
 - Updates over 4 takes, computed one take at a time with gradient accumulation, with gradient checkpointing.
 - Dev and held-out are scored on the base before training (greedy decoding,
-  English forced; Whisper keeps audio over 30 seconds whole with native
+  the takes' language forced; Whisper keeps audio over 30 seconds whole with native
   long-form generation). Dev is scored again after each epoch; the adapter is
   saved whenever dev WER improves on the best so far, and held-out is scored
   for that adapter. Training stops after 2 epochs without improvement or
@@ -80,7 +99,11 @@ On a Modal A100 80 GB, Voxtral Mini takes 0.8 s per take, about 2 minutes per ep
 ## Long dictations
 
 Each Whisper training take over 30 seconds is cut into pieces of at most 30
-seconds in the Modal container, before the base model loads (`fennec_trainer/align.py`):
+seconds in the Modal container, before the base model loads (`fennec_trainer/align.py`).
+The aligner reads only English's letters, so in any other language every
+training take over 30 seconds is left out and counted under
+`skipped.long_unsplittable`, never cut; a multilingual aligner can come once
+there are enough long takes to choose one on. English's are cut in three steps:
 
 1. **Align.** The corrected text is force-aligned to the processed audio with
    `facebook/wav2vec2-base-960h` (Apache-2.0, 378 MB, pinned revision,

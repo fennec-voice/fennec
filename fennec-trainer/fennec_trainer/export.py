@@ -114,31 +114,32 @@ def fingerprint(folder: Path) -> str:
     return sha256(folder.expanduser().resolve() / "manifest.json")
 
 
-def _slice(text: str) -> str:
-    h = int.from_bytes(hashlib.sha256(evaluate.normalize(text).encode()).digest()[:8], "big") / 2**64
+def _slice(text: str, language: str = "en") -> str:
+    h = int.from_bytes(hashlib.sha256(evaluate.normalize(text, language).encode()).digest()[:8], "big") / 2**64
     return "dev" if h < DEV_SHARE else "heldout" if h < DEV_SHARE + HELDOUT_SHARE else "train"
 
 
-def prepare(takes: list[dict]) -> tuple[list[dict], list[dict], list[dict], int]:
-    """Training, dev and held-out takes, and how many training takes were left
-    out for closely resembling a dev or held-out text, so neither slice is
-    scored on words the adapter learned."""
+def prepare(takes: list[dict], language: str = "en") -> tuple[list[dict], list[dict], list[dict], int]:
+    """Training, dev and held-out takes in `language`, and how many training
+    takes were left out for closely resembling a dev or held-out text, so
+    neither slice is scored on words the adapter learned."""
     split = {"train": [], "dev": [], "heldout": []}
     for take in takes:
-        split[_slice(take["text"])].append(take)
-    evals = [evaluate.normalize(t["text"]) for t in split["dev"] + split["heldout"]]
+        split[_slice(take["text"], language)].append(take)
+    evals = [evaluate.normalize(t["text"], language) for t in split["dev"] + split["heldout"]]
     train = [t for t in split["train"]
-             if not any(difflib.SequenceMatcher(None, evaluate.normalize(t["text"]), e).ratio() >= NEAR_DUPLICATE for e in evals)]
+             if not any(difflib.SequenceMatcher(None, evaluate.normalize(t["text"], language), e).ratio() >= NEAR_DUPLICATE for e in evals)]
     if not train or not split["dev"] or not split["heldout"]:
         raise ValueError(f"Too few usable takes ({len(takes)}) to fill training, dev and held-out; export more dictations.")
     return train, split["dev"], split["heldout"], len(split["train"]) - len(train)
 
 
-def select(takes: list[dict], skipped: dict, source: dict) -> tuple[dict, list[dict]]:
-    """The `takes.json` training reads (the slices' IDs and texts, where the
-    takes came from, the skips) and the takes it lists, in slice order."""
-    train, dev, heldout, skipped["near_dev_or_heldout"] = prepare(takes)
-    selection = {"export": source, "skipped": skipped,
+def select(takes: list[dict], skipped: dict, source: dict, language: str = "en") -> tuple[dict, list[dict]]:
+    """The `takes.json` training reads (the slices' IDs and texts, their
+    language, where the takes came from, the skips) and the takes it lists, in
+    slice order."""
+    train, dev, heldout, skipped["near_dev_or_heldout"] = prepare(takes, language)
+    selection = {"export": source, "language": language, "skipped": skipped,
                  **{k: [{"id": t["id"], "text": t["text"]} for t in rows]
                     for k, rows in (("train", train), ("dev", dev), ("heldout", heldout))}}
     return selection, train + dev + heldout
