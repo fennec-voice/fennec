@@ -447,6 +447,29 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         #expect(try FileManager.default.contentsOfDirectory(atPath: data.root.appendingPathComponent("models").path).filter { $0.hasPrefix(".server-") }.isEmpty)
     }
 
+    @Test @MainActor func aModelNotInTheSessionsLanguageIsRefusedAndAnEarlierBuildsSessionIsEnglish() async throws {
+        let server = FakeServer.reset()
+        let data = try TrainFixture(); defer { data.cleanup() }
+        let weights = Data((0..<5_000).map { UInt8($0 % 13) }), sha = SHA256.hash(data: weights).map { String(format: "%02x", $0) }.joined()
+        let manifest: [String: Any] = ["format": 2, "language": "bg", "name": "bg-v1", "base": "whisper-large-v3-turbo", "runtime": "whisper.cpp",
+                                       "files": [["path": "ggml-model.bin", "bytes": weights.count, "sha256": sha]], "trained_on": ["ses_1"], "created_at": "2026-11-25T12:00:00Z"]
+        // A session an earlier build started: no language kept, so English's.
+        data.defaults.set("ses_1", forKey: DefaultsKey.serverSession)
+        #expect(data.train.language == Language.english)
+        server.with {
+            $0.session = FakeServer.session(sent: 1, arrived: 1, models: 1)
+            $0.models = [["id": "mod_1", "run_id": "run_1", "name": "bg-v1", "base": "whisper-large-v3-turbo", "heldout_wer": ["base": 0.6, "adapter": 0.3],
+                          "created_at": "2026-11-25T12:00:00Z", "confirmed": false, "heldout_takes": [String](), "package": ["manifest": manifest, "files": manifest["files"]!]]]
+            $0.files["/models/mod_1/ggml-model.bin"] = weights
+        }
+        await data.train.refresh()
+        let model = try #require(data.train.models.first)
+        data.train.download(model)
+        // A Bulgarian model in an English session: refused, with why, and nothing fetched or imported.
+        #expect(data.train.modelErrors["mod_1"]?.contains("English") == true && data.train.progress["mod_1"] == nil)
+        #expect(!server.with { $0.requests }.contains { $0.contains("/download") } && !data.app.models.catalog.contains { $0.isOwn })
+    }
+
     @Test @MainActor func aSecondSessionsModelWithATakenNameImportsUnderTheNextFreeOne() async throws {
         let server = FakeServer.reset()
         let data = try TrainFixture(); defer { data.cleanup() }

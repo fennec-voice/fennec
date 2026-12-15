@@ -102,6 +102,7 @@ final class Train: ObservableObject {
     var card: ServerSessionCard? { cards.first { $0.ending == nil } }
     /// The manifest's `client_id`: made when a send starts and kept until the session ends, so a session opened by a
     /// reply that was lost is still recognised as Fennec's own.
+    /// Its language goes with it (`language`).
     private var clientID: String? {
         get { defaults.string(forKey: DefaultsKey.serverClient) }
         set { defaults.set(newValue, forKey: DefaultsKey.serverClient); if newValue == nil { defaults.removeObject(forKey: DefaultsKey.serverLanguage) } }
@@ -256,7 +257,12 @@ final class Train: ObservableObject {
     /// The session opened for the uploads saved: they are its, its card takes its ID, and sending starts.
     private func adopt(_ opened: ServerSession) {
         // Fennec's own session is in the language it was started in.
-        guard opened.language.map({ $0 == language }) ?? true else { trouble = "Your server's session isn't in \(Language.name(language)). Delete it on its page, then start again."; return }
+        // One in another language isn't this start's: the start is let go, and the session shows as started elsewhere.
+        guard opened.language.map({ $0 == language }) ?? true else {
+            forgetStart(); trouble = "Your server's session isn't in \(Language.name(language))."
+            Task { await refresh() }
+            return
+        }
         do {
             try store.adoptSession(opened.id)
             if let clientID { try store.openedSession(clientID, as: opened.id) }

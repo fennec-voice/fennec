@@ -1923,11 +1923,14 @@ owns and documents; it is not repeated here. The app's side:
   reason or `to_review` with `rewrote` or `recovered`, `reviewed` when that
   text version was approved on the web in an earlier session, each model's
   newest answer (at most 16), and the processed WAV's length, size and
-  SHA-256; a recovered recording gets its processed audio made first. The
-  language is the one chosen at Start, kept with the session's `client_id`
-  before anything is sent, so every retry and the next launch send the same
-  one; a session of Fennec's own the server answers in another language is
-  not taken, and a model collected from it must be in its language. A take outside the API's limits (no audio, over an hour,
+  SHA-256; a recovered recording gets its processed audio made first.
+  - **Its language** is the one chosen at Start (English for a session an
+    earlier build started), kept with the session's `client_id` before
+    anything is sent, so every retry and the next launch send the same one.
+  - A session the server answers in another language is not taken: the
+    start is let go and the session shows as started elsewhere.
+  - A model collected from it must be in its language; another stays on the
+    server, with why on its row. A take outside the API's limits (no audio, over an hour,
   over 32 MiB, a text over 20,000 characters) stays here.
 - **Sending.** The takes' uploads are saved before the session is opened.
   Each take not yet arrived gets its upload link, is sent with exactly the

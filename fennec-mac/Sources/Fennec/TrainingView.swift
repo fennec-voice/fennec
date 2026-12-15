@@ -65,7 +65,7 @@ struct TrainingView: View {
             keyButton("Open the page", "⌘O", .primary, shortcut: KeyboardShortcut("o", modifiers: .command), action: train.openPage)
         } else if train.active {
             // One session at a time: another language starts once this one is collected and deleted.
-            Text(languages.count > 1 ? "A session in \(Language.name(train.language)) is active" : "A session is active").font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
+            Text(languages.count > 1 || train.language != Language.english ? "A session in \(Language.name(train.language)) is active" : "A session is active").font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
             Spacer(minLength: 0)
             Button("Start training on your server") {}.buttonStyle(FennecButtonStyle()).disabled(true)
         } else {
