@@ -13,12 +13,28 @@ public enum TrainerSlice: String, Sendable {
     /// The slice, only for a text the rule can be trusted on: every scalar in blocks fully assigned since Unicode 6.3,
     /// whose categories, decompositions and case don't move between the Unicode versions Python and macOS run (ASCII,
     /// Latin-1, Latin Extended-A and -B, combining diacritics, General Punctuation, €). Nil for anything else.
-    public static func of(_ text: String) -> TrainerSlice? {
-        text.unicodeScalars.allSatisfy { c in stable.contains { $0.contains(c.value) } } ? TrainerSlice(text: text) : nil
+    ///
+    /// Another language's: every scalar assigned by Unicode 6.3, older than any version Python or macOS runs, whose
+    /// properties the two agree on.
+    public static func of(_ text: String, language: String = Language.english) -> TrainerSlice? {
+        if language != Language.english {
+            return text.unicodeScalars.allSatisfy { $0.properties.age.map { ($0.major, $0.minor) <= (6, 3) } ?? false } ? TrainerSlice(text: text, language: language) : nil
+        }
+        return text.unicodeScalars.allSatisfy { c in stable.contains { $0.contains(c.value) } } ? TrainerSlice(text: text) : nil
+    }
+    /// A text in its language as the store keeps its slice: English's by its UTF-8 bytes (as the trainer hashes them),
+    /// another's after its code and a NUL.
+    public static func key(_ text: String, language: String) -> Data {
+        Data(((language == Language.english ? "" : language + "\u{0}") + text).utf8)
+    }
+    /// The slice of a `key`'s text in its language.
+    public static func of(key: Data) -> TrainerSlice? {
+        let string = String(decoding: key, as: UTF8.self), parts = string.split(separator: "\u{0}", maxSplits: 1, omittingEmptySubsequences: false)
+        return parts.count == 2 ? of(String(parts[1]), language: String(parts[0])) : of(string)
     }
     private static let stable: [ClosedRange<UInt32>] = [0...0x24F, 0x300...0x36F, 0x2000...0x2064, 0x2066...0x206F, 0x20AC...0x20AC]
-    public init(text: String) {
-        let digest = Array(SHA256.hash(data: Data(TrainerText.normalize(text).utf8)))
+    public init(text: String, language: String = Language.english) {
+        let digest = Array(SHA256.hash(data: Data(TrainerText.normalize(text, language: language).utf8)))
         // Exact: a UInt64 rounded to a Double, then divided by a power of two, is Python's correctly rounded int / 2**64.
         let h = Double(digest.prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }) / 0x1p64
         self = h < Self.devShare ? .dev : h < Self.devShare + Self.heldoutShare ? .heldout : .train
@@ -30,10 +46,30 @@ public enum TrainerSlice: String, Sendable {
 /// on Unicode scalars as Python works on code points. Python's regex classes are spelled out where ICU's differ: `\b`
 /// and `\w` are Python's (letters, numbers, `_`), `\s` is Python's `str.isspace`. The one known difference, outside
 /// ordinary dictation: the two may run different Unicode versions.
+///
+/// Another language's: the text composed (NFC) first, then whisper_normalizer's `BasicTextNormalizer` with
+/// `preserve_marks`, which keeps every letter's marks (й, č, Hindi vowel signs).
 public enum TrainerText {
-    public static func normalize(_ text: String) -> String {
-        let text = sub(camel, text.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " "), " ")
-        return split(english(text)).joined(separator: " ")
+    public static func normalize(_ text: String, language: String = Language.english) -> String {
+        let composed = language == Language.english ? text : text.precomposedStringWithCanonicalMapping
+        let text = sub(camel, composed.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " "), " ")
+        return split(language == Language.english ? english(text) : basic(text)).joined(separator: " ")
+    }
+
+    /// basic.py `BasicTextNormalizer(preserve_marks=True)`: lowercased, words in brackets or parentheses removed, NFKC,
+    /// then symbols and punctuation to a space, lowercased again.
+    static func basic(_ text: String) -> String {
+        var t = lower(text)
+        t = sub(brackets, t, ""); t = sub(parentheses, t, "")
+        var out = String.UnicodeScalarView()
+        for c in t.precomposedStringWithCompatibilityMapping.unicodeScalars {
+            switch c.properties.generalCategory {
+            case .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol, .connectorPunctuation, .dashPunctuation, .openPunctuation,
+                 .closePunctuation, .initialPunctuation, .finalPunctuation, .otherPunctuation: out.append(" ")
+            default: out.append(c)
+            }
+        }
+        return sub(spaces, lower(String(out)), " ")
     }
 
     // MARK: Python's classes and helpers

@@ -69,8 +69,9 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     and recorded through the store, for Train's scenario and by-hand runs.
   - `TrainerSplit.swift`, `TrainerSpellings.swift`: fennec-trainer's split of
     a take by its text, with Whisper's English normalizer and spelling list
-    ported, so Fennec can tell a model's held-out dictations without a
-    server; change it only together with the trainer.
+    ported, and its basic normalizer for another language, so Fennec can tell
+    a model's held-out dictations without a server; change it only together
+    with the trainer.
   - `ScreenContext.swift`: the context around the cursor that Try again
     with context sends: its fields, limits and the fixed instructions.
   - `Scoring.swift`, `Combiner.swift`: strict and normalized WER, word

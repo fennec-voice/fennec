@@ -165,6 +165,9 @@ public final class Store {
     var slices: [Data: TrainerSlice?] = [:]
     /// The languages a model can be trained in (`Language.trainable`): a dictation in one trains and scores its models.
     public var trainable: Set<String> = [Language.english]
+    /// Each of the speaker's own models' language, by catalog ID (English when missing): the rule holds out only its
+    /// language's dictations.
+    public var ownLanguages: [String: String] = [:]
     /// The held-out dictations last resolved, until anything is written or a slice is added.
     var heldoutCache: (key: String, held: [String: Set<String>], unsliced: Set<Data>)?
     /// Every change this connection made: any write invalidates what was resolved from the data.

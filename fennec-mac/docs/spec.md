@@ -1442,18 +1442,20 @@ line, or from a server whose session was finished with every fix collected
 before it listed them; never one whose session ended otherwise, since a fix
 Fennec never saw may have changed what it trained on) gets its held-out
 dictations from fennec-trainer's own rule, which Fennec mirrors
-(`TrainerSplit.swift`, fennec_trainer/export.py `_slice` with Whisper's
-English normalizer, the same vectors pinned in both projects' tests;
-changing it needs both). The mirror is English's only: only English
-dictations score so far, and another language's normalizer comes with
-them. The rule is used conservatively, so it never
+(`TrainerSplit.swift`, fennec_trainer/export.py `_slice` with the
+trainer's normalizer of the model's language: Whisper's English one, or for
+another language its basic one keeping marks, on the composed text; the same
+vectors pinned in both projects' tests; changing it needs both). Only the
+model's own language's dictations count. The rule is used conservatively, so it never
 counts a dictation the model could have trained on: the dictations that
 score, recorded before its `created_at`, with processed audio, whose newest
 final is no newer than it, never fixed on a Fennec server's page, and every
 text of which (each final, and any web guess) the rule puts in held-out,
-each made only of characters every Unicode version agrees on (Latin,
-combining accents, general punctuation, €); texts are told apart by their
-bytes, as the trainer hashes them (NFC and NFD differ). Texts are sliced off
+each made only of characters every Unicode version agrees on (in English:
+Latin, combining accents, general punctuation, €; in another language: any
+assigned by Unicode 6.3); English texts are told apart by their bytes, as the
+trainer hashes them (NFC and NFD differ), another language's after composing
+them, as the trainer does. Texts are sliced off
 the main actor before a comparison, and the result is kept until anything
 is written. As soon as it is imported (or,
 for one imported before the server knew them, when they arrive), Fennec runs

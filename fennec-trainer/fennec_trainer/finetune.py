@@ -215,7 +215,7 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     log(f"{len(source)} training takes → {len(train_rows)} examples, {len(dev_rows)} dev, {len(heldout_rows)} held-out; "
         f"skipped {skipped}; {trainable / 1e6:.1f}M trainable parameters")
     if family == "whisper":
-        processor.tokenizer.set_prefix_tokens(language=language, task="transcribe", predict_timestamps=False)
+        processor.tokenizer.set_prefix_tokens(language=models.WHISPER_CODES.get(language, language), task="transcribe", predict_timestamps=False)
     for i, row in enumerate(train_rows, 1):
         row["inputs"] = _train_inputs(entry, processor, row["samples"], row["text"], language)
         progress("preparing", part="examples", done=i, total=len(train_rows))

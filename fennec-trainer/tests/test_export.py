@@ -154,7 +154,8 @@ def test_another_language_keeps_its_letters_marks_and_diacritics_when_normalized
     assert evaluate.normalize(unicodedata.normalize("NFD", "autoÉcole"), "fr") == evaluate.normalize("autoÉcole", "fr") == "autoécole"
 
 
-# Another language's slices, pinned like English's: a later export must never move a take.
+# Another language's slices, pinned like English's: a later export must never move a take. Fennec mirrors them
+# (fennec-mac's `otherTrainerSlices` in TrainerSliceTests.swift); changing them needs both.
 OTHER_SLICE_VECTORS = [
     ("fr", "Déjà vu.", "déjà vu", "heldout"),  # English's normalizer puts it in train
     ("fr", "Où est la gare ?", "où est la gare", "train"),  # and this in held-out

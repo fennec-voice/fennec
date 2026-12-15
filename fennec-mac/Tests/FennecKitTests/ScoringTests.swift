@@ -217,7 +217,7 @@ private let heard: [(model: String, text: String)] = [
 /// Slices what the rule still needs, as the comparer does off the main actor, and answers how many texts that was.
 @discardableResult func slice(_ store: Store, _ since: [String: String]) throws -> Int {
     let texts = try store.unslicedTexts(since: since)
-    store.addSlices(Dictionary(uniqueKeysWithValues: texts.map { ($0, TrainerSlice.of(String(decoding: $0, as: UTF8.self))) }))
+    store.addSlices(Dictionary(uniqueKeysWithValues: texts.map { ($0, TrainerSlice.of(key: $0)) }))
     return texts.count
 }
 
@@ -302,4 +302,24 @@ private let heard: [(model: String, text: String)] = [
     // 1 word of 8 fixed, over 2 dictations; A heard both with none wrong, B one wrong.
     #expect(result.fixed.count == 2 && result.fixed.wer == 1.0 / 8)
     #expect(result.best?.model == "A" && result.best?.score.wer == 0)
+}
+
+@Test func anotherLanguagesModelHoldsOutOnlyItsLanguagesDictationsByItsOwnNormalizer() throws {
+    let f = try DataFixture(); defer { f.cleanup() }
+    f.store.trainable = ["en", "bg"]
+    // In the trainer, as Bulgarian: held out; as English, a held-out English text is never this model's.
+    let held = try f.dictation([("A", "a"), ("imported:bg", "a")], final: "Бележка номер 3: изпрати отчета.")
+    let english = try f.dictation([("A", "a"), ("imported:bg", "a")], final: "Note number 1: send the report to Ana.")
+    sql(f.root, """
+        UPDATE recordings SET language = 'bg' WHERE id = '\(held.id)'; UPDATE transcriptions SET language = 'bg' WHERE recording_id = '\(held.id)';
+        UPDATE recordings SET created_at = '2026-10-01T00:00:00Z'; UPDATE finals SET created_at = '2026-10-02T00:00:00Z';
+        """)
+    let since = ["imported:bg": "2026-10-15T00:00:00Z"]
+    f.store.ownLanguages = ["imported:bg": "bg"]
+    try slice(f.store, since)
+    #expect(try f.store.heldoutTakes(since: since) == ["imported:bg": [held.id]])
+    // The same model taken as English holds out the English dictation instead.
+    f.store.ownLanguages = [:]
+    try slice(f.store, since)
+    #expect(try f.store.heldoutTakes(since: since) == ["imported:bg": [english.id]])
 }

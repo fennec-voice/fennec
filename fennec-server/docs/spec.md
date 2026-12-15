@@ -348,8 +348,8 @@ the trainer is configured; each base is one of `whisper-large-v3-turbo`,
 `whisper-large-v3`, `voxtral-mini-3b`; the session is open; some base trains
 in its language (`409 unsupported_language` otherwise; its takes can still
 be reviewed) and each chosen base does (`400 unsupported_language`): the
-languages each base trains in are fennec-trainer's (Whisper's 100, Voxtral
-Mini's eight), never one written without spaces between words, and the
+languages each base trains in are fennec-trainer's (Whisper's 100, with
+`nb` and `jv` for its `no` and `jw`, and Voxtral Mini's eight), never one written without spaces between words, and the
 trainer refuses any other too; every take has arrived
 (`not_arrived`); there are approved takes; the user has no run going or
 waiting (R30); and the month's spend plus the highest cost of every chosen

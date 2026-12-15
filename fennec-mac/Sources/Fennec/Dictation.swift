@@ -293,6 +293,8 @@ final class Dictation: ObservableObject {
         language == Language.english ? suggestions : Suggestions(recordings: history, own: own(language), language: language)
     }
     private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
+        // Each model of the voice's language, for the trainer's rule of its held-out dictations.
+        store.ownLanguages = Dictionary((packages ?? models.packages).map { ("imported:" + $0.1.lastPathComponent, $0.0.heard) }) { $1 }
         let own = own(Language.english, packages, enabled)
         // Counted from Setup, Not now or the last finished tune on past dictations, used or not.
         let tuned = tunes.filter { $0.source == .dictations && $0.language == Language.english }.compactMap(\.finishedAt).max()
@@ -396,7 +398,7 @@ final class Dictation: ObservableObject {
                 // Texts the trainer's rule has yet to slice, sliced off the main actor first (normalizing is slow).
                 if let texts = try? store.unslicedTexts(since: since), !texts.isEmpty {
                     store.addSlices(await Task.detached(priority: .utility) {
-                        Dictionary(uniqueKeysWithValues: texts.map { ($0, TrainerSlice.of(String(decoding: $0, as: UTF8.self))) })
+                        Dictionary(uniqueKeysWithValues: texts.map { ($0, TrainerSlice.of(key: $0)) })
                     }.value)
                     refreshHistory()
                 }

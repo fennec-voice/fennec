@@ -52,3 +52,28 @@ let trainerSlices: [(text: String, normalized: String, slice: TrainerSlice)] = [
     #expect(nfc == nfd && Data(nfc.utf8) != Data(nfd.utf8))
     #expect(TrainerSlice.of(nfc) == .train && TrainerSlice.of(nfd) == .heldout)
 }
+
+/// Another language's slices, pinned in fennec-trainer's `OTHER_SLICE_VECTORS` too: changing one side breaks both.
+let otherTrainerSlices: [(language: String, text: String, normalized: String, slice: TrainerSlice)] = [
+    ("fr", "Déjà vu.", "déjà vu", .heldout),
+    ("fr", "Où est la gare ?", "où est la gare", .train),
+    ("hi", "की बात है", "की बात है", .train),
+    ("bg", "Здравей, свят!", "здравей свят", .train),
+    ("bg", "Добро утро.", "добро утро", .dev),
+    ("cs", "Čeština je hezká.", "čeština je hezká", .heldout)
+]
+
+@Test func anotherLanguagesSliceIsMirroredExactly() {
+    for (language, text, normalized, slice) in otherTrainerSlices {
+        #expect(TrainerText.normalize(text, language: language) == normalized, "\(text)")
+        #expect(TrainerSlice.of(text, language: language) == slice, "\(text)")
+        // Composed or not, one text to the trainer in another language; its key keeps its language.
+        #expect(TrainerSlice.of(text.decomposedStringWithCanonicalMapping, language: language) == slice, "\(text)")
+        #expect(TrainerSlice.of(key: TrainerSlice.key(text, language: language)) == slice, "\(text)")
+    }
+    // A decomposed capital is composed before the camelCase split, as the trainer does.
+    #expect(TrainerText.normalize("autoE\u{301}cole", language: "fr") == "autoécole")
+    // A scalar newer than Unicode 6.3 is never trusted; English's key is the text's bytes alone.
+    #expect(TrainerSlice.of("Здравей \u{1FAE9}", language: "bg") == nil)
+    #expect(TrainerSlice.key("Hi", language: "en") == Data("Hi".utf8))
+}

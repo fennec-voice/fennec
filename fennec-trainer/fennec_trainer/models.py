@@ -40,6 +40,10 @@ WHISPER_LANGUAGES = (
     "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml "
     "cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am "
     "yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue").split()
+# The codes some catalogs use for a language Whisper names otherwise: a model is trained in the speaker's
+# code, and Whisper is asked in its own.
+WHISPER_CODES = {"nb": "no", "jv": "jw"}
+WHISPER_LANGUAGES += list(WHISPER_CODES)
 # Written without spaces between words, so word error rate can't score them
 # (the app's Language.unspaced, and Cantonese).
 UNSPACED = {"ja", "zh", "th", "lo", "km", "my", "bo", "yue"}
@@ -94,6 +98,7 @@ def hf_inputs(entry: dict, processor: Any, samples: np.ndarray, language: str) -
     features for Whisper; for the audio LLMs, a prompt that ends where the
     transcript starts, with `language` forced."""
     if entry["family"] == "whisper":
+        language = WHISPER_CODES.get(language, language)
         long_form = ({"truncation": False, "padding": "longest", "return_attention_mask": True}
                      if len(samples) > 30 * 16000 else {})
         return processor(samples, sampling_rate=16000, return_tensors="pt", **long_form)
@@ -106,6 +111,8 @@ def hf_transcribe(entry: dict, model: Any, processor: Any, samples: np.ndarray, 
     import torch
 
     inputs = hf_inputs(entry, processor, samples, language).to(model.device, model.dtype)
+    if entry["family"] == "whisper":
+        language = WHISPER_CODES.get(language, language)
     with torch.no_grad():
         if entry["family"] == "whisper":
             if len(samples) > 30 * 16000:
