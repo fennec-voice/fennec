@@ -42,6 +42,15 @@ def test_long_takes_become_pieces_that_keep_every_sample_and_word(monkeypatch):
         finetune._split_long([long], log=lambda line: None)
 
 
+def test_another_languages_long_takes_are_left_out_never_cut(monkeypatch):
+    # The aligner reads only English's letters: it is never loaded for another language.
+    monkeypatch.setattr(align, "load", lambda: pytest.fail("the aligner was loaded"))
+    short = {"id": "short", "text": "Кратко.", "samples": np.zeros(10 * 16000)}
+    long = {"id": "long", "text": "Дълго изречение.", "samples": np.zeros(40 * 16000)}
+    rows, pieces, left_out = finetune._split_long([short, long], log=lambda line: None, language="bg")
+    assert rows == [short] and pieces == {} and left_out == 1
+
+
 def test_voxtral_learns_the_text_after_its_transcription_request():
     torch = pytest.importorskip("torch")
     from transformers import BatchFeature
@@ -57,11 +66,11 @@ def test_voxtral_learns_the_text_after_its_transcription_request():
         tokenizer = Tokenizer()
 
         def apply_transcription_request(self, audio, language, **kwargs):
-            assert language == "en"
+            assert language == "fr"
             return BatchFeature({"input_ids": torch.tensor([[5, 6, 7]]), "attention_mask": torch.ones(1, 3, dtype=torch.long),
                                  "input_features": torch.zeros(1, 4)})
 
-    inputs = finetune._train_inputs(models.BASES["voxtral-mini-3b"], Processor(), None, "hi there")
+    inputs = finetune._train_inputs(models.BASES["voxtral-mini-3b"], Processor(), None, "hi there", "fr")
     assert inputs["input_ids"].tolist() == [[5, 6, 7, 12, 15, 2]]
     assert inputs["labels"].tolist() == [[-100, -100, -100, 12, 15, 2]]  # no loss on the prompt
     assert inputs["attention_mask"].tolist() == [[1] * 6] and inputs["input_features"].shape == (1, 4)

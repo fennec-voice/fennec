@@ -87,12 +87,12 @@ def ensure_base(base: str, progress=lambda phase, **numbers: None) -> str:
     return (d / "REVISION").read_text().strip()
 
 
-def _train_inputs(entry: dict, processor, samples, text: str):
+def _train_inputs(entry: dict, processor, samples, text: str, language: str):
     """One take's model inputs with labels: the transcription request, then the
     reference text, with the loss on the text only."""
     import torch
 
-    inputs = models.hf_inputs(entry, processor, samples)
+    inputs = models.hf_inputs(entry, processor, samples, language)
     tok = processor.tokenizer
     if entry["family"] == "whisper":
         ids = tok(text).input_ids  # starts with the prefix tokens set in train()
@@ -107,13 +107,19 @@ def _train_inputs(entry: dict, processor, samples, text: str):
     return inputs
 
 
-def _split_long(rows: list[dict], log, progress=lambda phase, **numbers: None) -> tuple[list[dict], dict[str, list[dict]], int]:
+def _split_long(rows: list[dict], log, progress=lambda phase, **numbers: None,
+                language: str = "en") -> tuple[list[dict], dict[str, list[dict]], int]:
     """Whisper training rows with every take over 30 seconds cut into pieces,
     the pieces by take, and how many takes had no safe cut and were left out.
-    `progress` follows it: loading the aligner, then each long take cut."""
+    `progress` follows it: loading the aligner, then each long take cut. The
+    aligner reads only English's letters, so in any other language every take
+    over 30 seconds is left out, never cut."""
     long = [r for r in rows if len(r["samples"]) > align.WINDOW]
     if not long:
         return rows, {}, 0
+    if language != "en":
+        log(f"leaving out {len(long)} takes over 30 seconds: only English's are cut at pauses")
+        return [r for r in rows if len(r["samples"]) <= align.WINDOW], {}, len(long)
     log(f"splitting {len(long)} takes over 30 seconds at pauses…")
     progress("preparing", part="aligner")
     aligner, pieces = align.load(), {}
@@ -139,13 +145,13 @@ def _split_long(rows: list[dict], log, progress=lambda phase, **numbers: None) -
     return result, pieces, len(long) - len(pieces)
 
 
-def _wer(entry: dict, model, processor, dev: list[dict], tick=lambda: None) -> float:
-    """Corpus WER on `dev`; `tick()` after each take."""
+def _wer(entry: dict, model, processor, dev: list[dict], language: str, tick=lambda: None) -> float:
+    """Corpus WER on `dev` in `language`; `tick()` after each take."""
     model.eval()
-    refs = [evaluate.normalize(ex["text"]) for ex in dev]
+    refs = [evaluate.normalize(ex["text"], language) for ex in dev]
     hyps = []
     for ex in dev:
-        hyps.append(evaluate.normalize(models.hf_transcribe(entry, model, processor, ex["samples"])))
+        hyps.append(evaluate.normalize(models.hf_transcribe(entry, model, processor, ex["samples"], language), language))
         tick()
     model.train()
     return jiwer.wer(refs, hyps)  # corpus WER: all edits over all words, not a mean of per-take scores
@@ -154,7 +160,8 @@ def _wer(entry: dict, model, processor, dev: list[dict], tick=lambda: None) -> f
 def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int = 4, lr: float = 1e-4,
           rank: int = 32, patience: int = 2, trial_steps: int = 0, seed: int = 0, log=print, progress=None) -> dict:
     """Train a LoRA adapter on the NVIDIA GPU this runs on, from the takes gpu.py
-    put in `data` (takes.json and a WAV per take), and return its manifest. With
+    put in `data` (takes.json, with their language, and a WAV per take), and
+    return its manifest. With
     `trial_steps`, run only that many optimizer steps, measure speed and memory,
     and save nothing. `progress(phase, **numbers)` says what it is doing:
     "base" (getting the base model, with done and total bytes while it
@@ -173,10 +180,12 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     progress = progress or (lambda phase, **numbers: None)
     entry = models.BASES[base]
     family = entry["family"]
+    selection = json.loads((data / "takes.json").read_text())
+    language = selection.get("language", "en")  # takes.json written before languages is English
+    models.check_language(base, language)
     progress("base")
     revision = ensure_base(base, progress)  # first, so the step list's order is the work's: a first run downloads GB here
     out_dir = models.adapter_dir(base, name)
-    selection = json.loads((data / "takes.json").read_text())
     every = [(k, t) for k in ("train", "dev", "heldout") for t in selection[k]]
     rows = {"train": [], "dev": [], "heldout": []}
     for i, (k, t) in enumerate(every):
@@ -185,7 +194,7 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     train_rows, dev_rows, heldout_rows = rows["train"], rows["dev"], rows["heldout"]
     skipped, pieces = selection["skipped"], {}
     if family == "whisper":
-        train_rows, pieces, skipped["long_unsplittable"] = _split_long(train_rows, log, progress)
+        train_rows, pieces, skipped["long_unsplittable"] = _split_long(train_rows, log, progress, language)
         if not train_rows:
             raise ValueError("No training takes left after leaving out long ones that couldn't be split.")
 
@@ -206,14 +215,14 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     log(f"{len(source)} training takes → {len(train_rows)} examples, {len(dev_rows)} dev, {len(heldout_rows)} held-out; "
         f"skipped {skipped}; {trainable / 1e6:.1f}M trainable parameters")
     if family == "whisper":
-        processor.tokenizer.set_prefix_tokens(language="en", task="transcribe", predict_timestamps=False)
+        processor.tokenizer.set_prefix_tokens(language=language, task="transcribe", predict_timestamps=False)
     for i, row in enumerate(train_rows, 1):
-        row["inputs"] = _train_inputs(entry, processor, row["samples"], row["text"])
+        row["inputs"] = _train_inputs(entry, processor, row["samples"], row["text"], language)
         progress("preparing", part="examples", done=i, total=len(train_rows))
 
     optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr)
     manifest = {"name": name, "base": base, "base_repo": entry["repo"], "base_revision": revision,
-                "export": selection["export"], "skipped": skipped,
+                "language": language, "export": selection["export"], "skipped": skipped,
                 "train_ids": [r["id"] for r in source], "dev_ids": [r["id"] for r in dev_rows],
                 "heldout_ids": [r["id"] for r in heldout_rows], "pieces": pieces,
                 "train_takes": len(source), "train_examples": len(train_rows),
@@ -267,9 +276,9 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
 
     tick = counter("scoring", len(dev_rows) + len(heldout_rows))
     log(f"scoring the base model on {len(dev_rows)} dev and {len(heldout_rows)} held-out takes…")
-    best, best_epoch, waited = _wer(entry, model, processor, dev_rows, tick), 0, 0
+    best, best_epoch, waited = _wer(entry, model, processor, dev_rows, language, tick), 0, 0
     manifest["dev_wer"]["0"] = round(best, 4)
-    manifest["heldout_wer"]["base"] = round(_wer(entry, model, processor, heldout_rows, tick), 4)
+    manifest["heldout_wer"]["base"] = round(_wer(entry, model, processor, heldout_rows, language, tick), 4)
     log(f"epoch 0 (base): dev WER {best * 100:.1f}%, held-out WER {manifest['heldout_wer']['base'] * 100:.1f}%")
     steps, updates = epochs * math.ceil(len(train_rows) / batch_size), 0
     out_dir.mkdir(parents=True)  # claims the name (never an existing one); released again if the run fails before saving anything
@@ -288,7 +297,7 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
                         f"{per_take:.1f} s/take, ~{per_take * (len(train_rows) - done) / 60:.0f} min left in this epoch")
             tick = counter("evaluating", len(dev_rows), "dev", epoch=epoch, epochs=epochs)
             log(f"  epoch {epoch}: scoring {len(dev_rows)} dev takes…")
-            wer = _wer(entry, model, processor, dev_rows, tick)
+            wer = _wer(entry, model, processor, dev_rows, language, tick)
             manifest["dev_wer"][str(epoch)] = round(wer, 4)
             log(f"epoch {epoch}: loss {sum(losses) / len(losses):.3f}, dev WER {wer * 100:.1f}% ({(time.monotonic() - t0) / 60:.1f} min)")
             if wer < best:
@@ -296,7 +305,7 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
                 model.save_pretrained(out_dir)
                 # Scored for the adapter just saved, never used to choose it.
                 tick = counter("evaluating", len(heldout_rows), "heldout", epoch=epoch, epochs=epochs)
-                manifest["heldout_wer"]["adapter"] = round(_wer(entry, model, processor, heldout_rows, tick), 4)
+                manifest["heldout_wer"]["adapter"] = round(_wer(entry, model, processor, heldout_rows, language, tick), 4)
             else:
                 waited += 1
                 if waited >= patience:

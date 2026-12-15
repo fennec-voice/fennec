@@ -45,6 +45,16 @@ All decided by the owner on 2026-12-15.
 - **No non-commercial licences.** Every model and tool the trainer uses,
   weights included, is MIT, Apache-2.0, BSD or similar.
 
+- **Whisper large-v3 is the base for Bulgarian.** On the owner's first 160
+  Bulgarian training takes (2026-12-15, base models before training, run
+  with MLX), large-v3 got 60% of words wrong and large-v3-turbo 84%; large-v3
+  was better on 72 takes, turbo on 50. PRs 2 and 3 offer it first for another
+  language; another language is measured the same way before its default is
+  chosen.
+- **Training sentences may mix grammatical genders.** The LLM-written
+  sentences can use both masculine and feminine first-person forms; the
+  owner thinks training on both helps.
+
 ## Which languages can be trained
 
 A language can be trained when all three hold:
@@ -207,18 +217,13 @@ changes; the public pieces come in PRs 2 and 3.
 - **A language parameter runs through training and scoring:** Whisper's
   prefix tokens, Voxtral's transcription request, and base, dev and
   held-out scoring.
-- **A multilingual aligner for long takes, under a permissive licence.**
-  - Candidates: Whisper itself (MIT), aligning the known text with
-    cross-attention timestamps as stable-ts's `align` does (MIT), which
-    covers every language Whisper hears with no second model.
-  - Or a CTC model per language, under Apache-2.0, with its model card's
-    licence and a pinned revision checked before it is used.
-  - Chosen on real long takes in a language other than English. English
-    keeps today's aligner unless the new one does as well on the English
-    proofs.
-  - Text in more than one script is aligned word by word, never with words
-    skipped. A take that can't be aligned completely is left out and
-    counted, never cut.
+- **No aligner outside English for now** (decided 2026-12-15, after the
+  first Bulgarian session had only two takes over 30 s). In any other
+  language, every training take over 30 seconds is left out and counted
+  under `long_unsplittable`, never cut. A permissive multilingual aligner
+  (Whisper's own timestamps as stable-ts's `align` does, MIT; or an
+  Apache-2.0 CTC model per language) comes once there are enough long takes
+  to choose one on.
 - **A normalizer for each language.**
   - English keeps `EnglishTextNormalizer`.
   - Every other language: NFC first, then Whisper's
@@ -231,9 +236,8 @@ changes; the public pieces come in PRs 2 and 3.
   - The same normalizer is used for WER, the split's text hash and finding
     near-duplicates.
 - **Tests:**
-  - with a synthetic export in two scripts, a take over 30 s in another
-    script splits;
-  - a mixed-script take is never misassigned;
+  - another language's long takes are left out and counted, never cut;
+  - the take's language reaches Whisper's and Voxtral's requests;
   - normalizing keeps diacritics and marks, composed and decomposed;
   - an unspaced language is refused.
 
@@ -368,15 +372,12 @@ Owned spec: `fennec-mac/docs/spec.md`.
 
 1. **PR 0 first,** so speech in new languages can be collected while the
    rest is built.
-2. **Spike** in `local-wip/`, using recordings that stay outside the
-   repository:
-   - record at least 5–10 takes over 30 seconds in Bulgarian;
-   - run the aligner candidates on them;
-   - score whisper-large-v3 and large-v3-turbo zero-shot on the owner's
-     dictations in that language, to pick its default base. A published
-     Bulgarian benchmark gives stock turbo 17.2% WER
-     (sakelariev/bg-parliament-asr-bench).
-3. **PR 1,** after the spike.
+2. **Spike** in `local-wip/`: done 2026-12-15. The bases were scored on the
+   owner's Bulgarian training takes (large-v3 chosen, above). The aligner
+   wasn't tried: there were too few long takes, so they are left out instead.
+   A published Bulgarian benchmark gives stock turbo 17.2% WER
+   (sakelariev/bg-parliament-asr-bench), far below the owner's 84%.
+3. **PR 1** (trainer internals).
 4. **PR 2** and **PR 3,** both after PR 1; they don't depend on each other.
 5. **PR 4,** after PR 2 and PR 3.
 

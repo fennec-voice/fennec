@@ -176,7 +176,8 @@ def put_dataset(session_id: str, body) -> dict:
         else:
             loaded.append({"id": take["id"], "text": take["text"], "wav": audio})
     try:
-        selection, selected = export.select(loaded, skipped, {"path": f"fennec-server-{session_id}", "manifest_sha256": digest})
+        selection, selected = export.select(loaded, skipped, {"path": f"fennec-server-{session_id}", "manifest_sha256": digest},
+                                           body["language"])
     except ValueError as exc:
         raise Problem(422, "too_few_takes", str(exc)) from None
     data = f"data/{digest[:16]}"  # a racing freeze with other takes can't overwrite this one's files

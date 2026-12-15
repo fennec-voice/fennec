@@ -32,15 +32,16 @@ what the container runs, at `uv.lock`'s versions.
 - `export.py`: reads and validates a Fennec training export in place,
   converts each take to 16 kHz mono in memory, and splits the takes into
   train, dev and held-out (on the Mac, or in the server interface's container).
-- `evaluate.py`: text normalization for scoring.
-- `models.py`: the three bases (one table: repo, family, LoRA layers, the
-  whisper.cpp file), how to run them, and where bases, adapters and packages
+- `evaluate.py`: text normalization for scoring, English's or any other
+  language's.
+- `models.py`: the three bases (one table: repo, family, the languages each
+  hears, LoRA layers, the whisper.cpp file), how to run them, and where bases, adapters and packages
   live.
 - `finetune.py`: LoRA training (in the container).
 - `package.py`: the Whisper package's whisper.cpp merge (on the Mac, or in a
   server run's container).
-- `align.py`: cuts training takes over Whisper's 30 seconds in pauses, by
-  force-aligning the corrected text to the audio.
+- `align.py`: cuts English training takes over Whisper's 30 seconds in
+  pauses, by force-aligning the corrected text to the audio.
 - `gpu.py`: training and the Voxtral export on Modal: what is uploaded, the
   remote functions, fetching their results, and skipping training when the
   adapter is already here.
