@@ -516,7 +516,8 @@ final class Dictation: ObservableObject {
         return ended
     }
     private func ask(_ model: Model, input: BatchInput, live: Bool, language: String) async throws -> Inference {
-        let asked = Language.asked(language), result: Inference
+        // Whisper names Norwegian Bokmål and Javanese in its own codes; a model of the voice in nb is asked in no.
+        let asked = Language.asked(language).map { model.engine == .whisper ? Language.whisperCodes[$0] ?? $0 : $0 }, result: Inference
         if let inferenceOverride { result = try await inferenceOverride(model, input.audio, asked) }
         else if model.isLocal { result = try await models.queue.transcribe(model, audio: input.audio, language: asked, apple: models.apple, local: models.local, live: live) }
         else {

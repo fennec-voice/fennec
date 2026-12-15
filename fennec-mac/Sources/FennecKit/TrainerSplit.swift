@@ -15,22 +15,22 @@ public enum TrainerSlice: String, Sendable {
     /// Latin-1, Latin Extended-A and -B, combining diacritics, General Punctuation, €). Nil for anything else.
     ///
     /// Another language's: every scalar assigned by Unicode 6.3, older than any version Python or macOS runs, whose
-    /// properties the two agree on.
+    /// properties the two agree on, and in the Basic Multilingual Plane: Foundation composes a character above U+FFFF and
+    /// a mark as if it were its lower 16 bits.
     public static func of(_ text: String, language: String = Language.english) -> TrainerSlice? {
         if language != Language.english {
-            return text.unicodeScalars.allSatisfy { $0.properties.age.map { ($0.major, $0.minor) <= (6, 3) } ?? false } ? TrainerSlice(text: text, language: language) : nil
+            return text.unicodeScalars.allSatisfy { $0.value <= 0xFFFF && $0.properties.age.map { ($0.major, $0.minor) <= (6, 3) } ?? false }
+                ? TrainerSlice(text: text, language: language) : nil
         }
         return text.unicodeScalars.allSatisfy { c in stable.contains { $0.contains(c.value) } } ? TrainerSlice(text: text) : nil
     }
-    /// A text in its language as the store keeps its slice: English's by its UTF-8 bytes (as the trainer hashes them),
-    /// another's after its code and a NUL.
-    public static func key(_ text: String, language: String) -> Data {
-        Data(((language == Language.english ? "" : language + "\u{0}") + text).utf8)
-    }
+    /// A text in its language as the store keeps its slice: its code, a NUL, then the text's UTF-8 bytes (as the trainer
+    /// hashes them: NFC and NFD differ in English).
+    public static func key(_ text: String, language: String) -> Data { Data((language + "\u{0}" + text).utf8) }
     /// The slice of a `key`'s text in its language.
     public static func of(key: Data) -> TrainerSlice? {
         let string = String(decoding: key, as: UTF8.self), parts = string.split(separator: "\u{0}", maxSplits: 1, omittingEmptySubsequences: false)
-        return parts.count == 2 ? of(String(parts[1]), language: String(parts[0])) : of(string)
+        return parts.count == 2 ? of(String(parts[1]), language: String(parts[0])) : nil
     }
     private static let stable: [ClosedRange<UInt32>] = [0...0x24F, 0x300...0x36F, 0x2000...0x2064, 0x2066...0x206F, 0x20AC...0x20AC]
     public init(text: String, language: String = Language.english) {
@@ -62,7 +62,8 @@ public enum TrainerText {
         var t = lower(text)
         t = sub(brackets, t, ""); t = sub(parentheses, t, "")
         var out = String.UnicodeScalarView()
-        for c in t.precomposedStringWithCompatibilityMapping.unicodeScalars {
+        // NFKC as Python does it: Foundation's own doesn't compose what the compatibility mapping takes apart (ㄱㅏ → 가).
+        for c in t.decomposedStringWithCompatibilityMapping.precomposedStringWithCanonicalMapping.unicodeScalars {
             switch c.properties.generalCategory {
             case .mathSymbol, .currencySymbol, .modifierSymbol, .otherSymbol, .connectorPunctuation, .dashPunctuation, .openPunctuation,
                  .closePunctuation, .initialPunctuation, .finalPunctuation, .otherPunctuation: out.append(" ")

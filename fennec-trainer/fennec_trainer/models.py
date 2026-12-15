@@ -98,7 +98,6 @@ def hf_inputs(entry: dict, processor: Any, samples: np.ndarray, language: str) -
     features for Whisper; for the audio LLMs, a prompt that ends where the
     transcript starts, with `language` forced."""
     if entry["family"] == "whisper":
-        language = WHISPER_CODES.get(language, language)
         long_form = ({"truncation": False, "padding": "longest", "return_attention_mask": True}
                      if len(samples) > 30 * 16000 else {})
         return processor(samples, sampling_rate=16000, return_tensors="pt", **long_form)

@@ -163,6 +163,8 @@ OTHER_SLICE_VECTORS = [
     ("bg", "Здравей, свят!", "здравей свят", "train"),
     ("bg", "Добро утро.", "добро утро", "dev"),
     ("cs", "Čeština je hezká.", "čeština je hezká", "heldout"),
+    ("ko", "ㄱㅏ ㅎㅏ", "가 하", "train"),  # compatibility jamo, composed by NFKC
+    ("bg", "Нота\x00 текст", "нота\x00 текст", "dev"),
 ]
 
 

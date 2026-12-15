@@ -60,7 +60,9 @@ let otherTrainerSlices: [(language: String, text: String, normalized: String, sl
     ("hi", "की बात है", "की बात है", .train),
     ("bg", "Здравей, свят!", "здравей свят", .train),
     ("bg", "Добро утро.", "добро утро", .dev),
-    ("cs", "Čeština je hezká.", "čeština je hezká", .heldout)
+    ("cs", "Čeština je hezká.", "čeština je hezká", .heldout),
+    ("ko", "ㄱㅏ ㅎㅏ", "가 하", .train), // compatibility jamo, composed by NFKC
+    ("bg", "Нота\u{0} текст", "нота\u{0} текст", .dev)
 ]
 
 @Test func anotherLanguagesSliceIsMirroredExactly() {
@@ -73,7 +75,7 @@ let otherTrainerSlices: [(language: String, text: String, normalized: String, sl
     }
     // A decomposed capital is composed before the camelCase split, as the trainer does.
     #expect(TrainerText.normalize("autoE\u{301}cole", language: "fr") == "autoécole")
-    // A scalar newer than Unicode 6.3 is never trusted; English's key is the text's bytes alone.
-    #expect(TrainerSlice.of("Здравей \u{1FAE9}", language: "bg") == nil)
-    #expect(TrainerSlice.key("Hi", language: "en") == Data("Hi".utf8))
+    // A scalar newer than Unicode 6.3, or above U+FFFF, is never trusted; an English text with a NUL keeps its language.
+    #expect(TrainerSlice.of("Здравей \u{1FAE9}", language: "bg") == nil && TrainerSlice.of("\u{1043A}\u{301}", language: "bg") == nil)
+    #expect(TrainerSlice.of(key: TrainerSlice.key("Note\u{0}1", language: "en")) == TrainerSlice.of("Note\u{0}1"))
 }
