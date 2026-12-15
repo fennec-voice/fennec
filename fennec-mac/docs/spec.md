@@ -624,12 +624,7 @@ needs ⌘. The table's use shortcut (⌘L) and To check's (⌘↩ on a question)
 never fire while a text field has the focus; the text editor's own **Save**
 ⌘↩ and **Cancel** Esc do.
 
-##- **Training.** A model can be trained in English and in the speaker's
-  languages a training base (Whisper large-v3 and large-v3-turbo; Voxtral
-  Mini 3B hears none they don't) hears in the catalog, never one written
-  without spaces, never Mixed. Record training speech offers those.
-
-## Models
+### Models
 
 For each of the speaker's languages: who listens, how well each heard this
 speaker in every tune, who combines, and the speaker's own model, in one
@@ -1338,6 +1333,10 @@ it was before languages.
   with every language of the mix named: phrases that switch between them
   mid-sentence as the speaker would, each phrase's text as they would
   approve it.
+- **Training.** A model can be trained in English and in the speaker's
+  languages a training base (Whisper large-v3 and large-v3-turbo; Voxtral
+  Mini 3B hears none they don't) hears in the catalog, never one written
+  without spaces, never Mixed. Record training speech offers those.
 
 ## Models
 
@@ -1856,7 +1855,8 @@ say-it-again clips ([Older databases](#older-databases)):
 }
 ```
 
-Exporting never changes the app's data.
+Exporting changes nothing in the app's data, except that it saves the processed
+audio it makes for a take without any.
 `fennec-train <base> <export-folder> --name NAME` reads the export where it is,
 trains on its corrected text and processed audio, and records the export's
 manifest SHA256 with the adapter. Each export holds every approved
@@ -2284,7 +2284,7 @@ keys or displays they name.
 - [ ] A kept training sentence is an approved For-training recording whose final is the sentence, listed in Dictations as Training speech with no accuracy, counted in the speech for training, exported, and absent from every score; no model runs on it.
 - [ ] With another language a model can be trained in, Record training speech's Language pop-up switches to it; its sentences are written once (eight requests, none of the speaker's text), never repeat its voice test's phrases, and a failure offers Try again; its kept takes are in that language, For training later, counted on its own speech card and in its own round, and never in English's.
 - [ ] Export for training… gives every take it exports its processed audio first, so a training sentence just kept is exported with it.
-- [ ] Export for training… writes a folder matching the format above, changing nothing in the app's data, and Import a trained model… adds the speaker's model.
+- [ ] Export for training… writes a folder matching the format above, changing nothing in the app's data but the processed audio it makes, and Import a trained model… adds the speaker's model.
 - [ ] Fennec Service refuses an address that isn't HTTPS or this Mac, says why a server or key fails, saves nothing before Connect and the key only in the Keychain; Training's server card offers Connect… when not connected.
 - [ ] Disconnect removes the key and the address, stops sending, pulling and the expiry problem (also for work already running), asks first when something would be left behind, and connecting to the same server again carries on with the same session; Connect asks first when the session is on another server, and a key a check sent never goes to another address.
 - [ ] Without a server, nothing in Fennec asks for one: Home's Train suggestion and loop open Training, and its command-line card exports and imports.

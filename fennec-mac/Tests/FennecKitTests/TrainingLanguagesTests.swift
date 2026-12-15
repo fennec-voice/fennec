@@ -142,3 +142,15 @@ import Testing
     #expect(Language.trainable(["en", "bg", "ja", "tlh", "de"], catalog: catalog) == ["en", "bg", "de"])
     #expect(Language.trainable(["en", "bg"], catalog: catalog.filter { !Language.trainingBases.contains($0.id) }) == ["en"])
 }
+
+@Test @MainActor func aDamagedSentencesFileIsAnErrorNotACrash() throws {
+    let f = try SetupFixture(); defer { f.cleanup() }
+    let folder = f.root.appendingPathComponent("training-sentences")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for body in [#"{"format": 1, "language": "bg", "sentences": null}"#, #"{"format": 1, "language": "de", "sentences": []}"#, #"{"format": 2, "language": "bg", "sentences": []}"#, "["] {
+        try Data(body.utf8).write(to: folder.appendingPathComponent("bg.json"))
+        #expect(throws: (any Error).self) { try f.store.trainingSentences("bg") }
+    }
+    #expect(throws: (any Error).self) { try f.store.trainingSentences("../bg") }
+    #expect(try f.store.trainingSentences("fr") == nil)
+}

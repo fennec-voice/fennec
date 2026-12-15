@@ -150,8 +150,7 @@ enum Gallery {
         }
         // Record training speech in Bulgarian, with English also offered: its introduction once the sentences are written
         // (the test phrases again), the LLM having failed to write them, and a session after three kept minutes.
-        try other.store.saveTrainingSentences(phrases, language: "bg", writtenBy: ["llm": "gallery", "prompt": VoiceTest.sentencesPrompt])
-        try store.saveTrainingSentences(phrases, language: "bg", writtenBy: ["llm": "gallery", "prompt": VoiceTest.sentencesPrompt])
+        for written in [other.store, store] { try written.saveTrainingSentences(phrases, language: "bg", writtenBy: ["llm": "gallery", "prompt": VoiceTest.sentencesPrompt]) }
         for phrase in phrases.prefix(3) {
             let take = try store.beginRecording(microphone: microphone, targetName: "Training speech", targetBundleID: Store.trainingSpeech, language: "bg")
             _ = try finish(store, take, seconds: 60); try store.keepTrainingTake(take.id, text: phrase.text)

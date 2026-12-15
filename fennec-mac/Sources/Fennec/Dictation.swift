@@ -460,7 +460,10 @@ final class Dictation: ObservableObject {
     /// Export for training: every take for training gets its processed audio first, if it has none yet (training speech
     /// is never heard by a model, so nothing made it), so fennec-trainer never skips one for want of it.
     func export(to url: URL) async throws {
-        for take in history where take.trains { if try store.latestProcessed(take.id) == nil { _ = try await prepare(take) } }
+        // Asked of the store again after each pass, so a take kept meanwhile is never exported without it.
+        while case let missing = try store.recordings().filter({ try $0.trains && store.latestProcessed($0.id) == nil }), !missing.isEmpty {
+            for take in missing { _ = try await prepare(take) }
+        }
         try store.export(to: url)
     }
     /// A Stop sends nothing more; the requests already sent are saved.
@@ -845,7 +848,13 @@ final class Dictation: ObservableObject {
     func ask(instructions: String, input: String) async throws -> (answer: Inference, llm: String) {
         guard let model = phraseWriter else { throw FennecError("This key can’t use Luna or Haiku.") }
         if let combiningOverride { return (try await combiningOverride(model.id, instructions, input), model.slug) }
-        return (try await Combiner.run(method: model.id, instructions: instructions, input: input, key: Keys.get("openrouter"), directKey: Keys.get(model.id)), model.slug)
+        let key = try Keys.get("openrouter"), directKey = try Keys.get(model.id)
+        // Through OpenRouter it waits its turn in the app's one limit, behind dictations (spec › Batches).
+        guard Combiner.route(method: model.id, directKey: directKey) == "OpenRouter" else {
+            return (try await Combiner.run(method: model.id, instructions: instructions, input: input, key: key, directKey: directKey), model.slug)
+        }
+        guard let sent = await openRouter.send(live: false, { try await Combiner.run(method: model.id, instructions: instructions, input: input, key: key, http: HTTP(attempts: 1)) }) else { throw CancellationError() }
+        return (try sent.result.get(), model.slug)
     }
     /// The transcripts for the LLM; a dictation not heard as English also names its language, or the speaker's languages
     /// for Mixed, and asks to keep every word as it was said (spec › Combining › Other languages); Try again with context adds

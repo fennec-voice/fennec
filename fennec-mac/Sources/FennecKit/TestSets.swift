@@ -49,9 +49,9 @@ public struct TestPhrase: Codable, Sendable, Equatable {
     /// three quarters of the example's count pass, with every category represented.
     public static func sentences(_ answers: [String: String], example: [TestPhrase], avoid: Set<String> = []) -> [TestPhrase]? {
         var seen = avoid, sentences: [TestPhrase] = []
+        let prefixes = Dictionary(example.map { ($0.category, String($0.id.prefix(1))) }) { first, _ in first }
         for category in categories(example) {
-            let size = example.count { $0.category == category }, prefix = example.first { $0.category == category }.map { String($0.id.prefix(1)) } ?? ""
-            let rows = rows(answers[category] ?? "", prefixes: [category: prefix], limit: size, seen: &seen)
+            let rows = rows(answers[category] ?? "", prefixes: [category: prefixes[category]!], limit: example.count { $0.category == category }, seen: &seen)
             guard !rows.isEmpty else { return nil }
             sentences += rows
         }

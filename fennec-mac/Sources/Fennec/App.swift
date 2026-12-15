@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Record training speech's own window, opened from Training, and its session in each language; Setup's Your model
     /// shares English's.
     private var trainingWindow: NSWindow?
-    private var trainings: [String: VoiceTest] = [:]
+    private var trainingSpeech: TrainingSpeech?
     private var tuneWindow: NSWindow?
     private var tune: Tune?
     private var tuneResultsWindow: NSWindow?
@@ -330,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // One engine on English's set at a time: Setup's.
             voiceTests[Language.english]?.window.close(); voiceTests[Language.english] = nil
             let setup = Setup(dictation: dictation), voiceTest: VoiceTest, training: VoiceTest
-            do { voiceTest = try VoiceTest(dictation: dictation); training = try trainingSpeech(Language.english) } catch {
+            do { voiceTest = try VoiceTest(dictation: dictation); training = try self.training().session(Language.english) } catch {
                 let alert = NSAlert(); alert.messageText = "Setup could not open"; alert.informativeText = error.localizedDescription; alert.runModal(); return
             }
             // Setup's voice test ranks the speech models the key can use.
@@ -359,21 +359,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Need.setupFinished || dictation.shortcutOwner != nil || dictation.phase != .idle { dictation.toggle() } else { openSetup() }
     }
 
-    /// Record training speech in a language, one session whichever window shows it: Setup's Your model or its own window.
-    private func trainingSpeech(_ language: String) throws -> VoiceTest {
-        if let training = trainings[language] { return training }
-        let training = try VoiceTest(dictation: dictation, training: true, language: language)
-        trainings[language] = training
-        return training
+    /// Record training speech's sessions, one per language whichever window shows it: Setup's Your model or its own window.
+    private func training() throws -> TrainingSpeech {
+        if let trainingSpeech { return trainingSpeech }
+        let speech = try TrainingSpeech(dictation: dictation)
+        trainingSpeech = speech
+        return speech
     }
     /// Record training speech in its own window, from Training. The shortcut records in it only while its window is
     /// focused or a take is recording.
     private func openTraining() {
         if trainingWindow == nil {
             do {
-                let dictation: Dictation = dictation
-                let speech = try TrainingSpeech(languages: { Language.trainable(dictation.languages, catalog: dictation.models.catalog) },
-                                                session: { [unowned self] in try trainingSpeech($0) })
+                let speech = try training()
                 let close: () -> Void = { [weak self] in self?.trainingWindow?.close() }
                 trainingWindow = focusedWindow(title: "Record training speech", content: TrainingSpeechView(speech: speech, dictation: dictation, close: close),
                                                focused: { [weak speech] in speech?.voiceTest.active = $0 }, closed: { [weak speech] in speech?.voiceTest.close() })
@@ -550,7 +548,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard dictation != nil else { return .terminateNow }
-        setupVoiceTest?.close(); trainings.values.forEach { $0.close() }; tune?.pause(); voiceTests.values.forEach { $0.test.close() }
+        setupVoiceTest?.close(); trainingSpeech?.closeAll(); tune?.pause(); voiceTests.values.forEach { $0.test.close() }
         if dictation.approving { return .terminateCancel }
         if dictation.phase != .idle {
             dictation.cancel()

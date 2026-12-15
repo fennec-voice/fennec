@@ -5,7 +5,8 @@ a heavy accent, so the phrases should be what they would really dictate.
 
 The input is JSON with `language`, the language to write in, and `example`,
 the English voice test: phrases with an `id`, a `category` and the `text`,
-and sometimes a `spoken_hint`.
+and sometimes a `spoken_hint`. Sometimes it also has `avoid`, sentences in
+that language that no phrase may repeat.
 
 Write 50 phrases in that language:
 

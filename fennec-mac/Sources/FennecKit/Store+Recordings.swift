@@ -212,7 +212,8 @@ extension Store {
     public func trainingSentences(_ language: String) throws -> [TestPhrase]? {
         let file = try url(for: try Self.sentencesPath(language))
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
-        guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], let sentences = object["sentences"] else {
+        guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], object["format"] as? Int == 1,
+              object["language"] as? String == language, let sentences = object["sentences"] as? [Any] else {
             throw FennecError("The training sentences are invalid.")
         }
         return try TestPhrase.read(JSONSerialization.data(withJSONObject: sentences))

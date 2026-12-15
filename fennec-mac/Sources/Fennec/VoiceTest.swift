@@ -49,6 +49,8 @@ final class VoiceTest: ObservableObject {
     @Published private(set) var finished = false
     /// Training speech: the take playing, for Play's Stop.
     @Published private(set) var playing: String?
+    /// Training speech in another language: its minutes for training later, worked out when the history changes.
+    @Published private(set) var waitingMinutes = 0.0
     /// Training speech: a new take was discarded over a kept one, which stays.
     @Published private(set) var note: String?
     /// Setup's live ranking of the kept phrases.
@@ -168,11 +170,13 @@ final class VoiceTest: ObservableObject {
         let named: (String, Any) = mixed ? ("languages", languages.map { Language.name($0, in: english) }) : ("language", Language.name(language, in: english))
         let prompt = mixed ? Self.mixedPhrasesPrompt : Self.phrasesPrompt
         // No phrase repeats one of the language's training sentences, when they were written first.
-        let sentences = mixed ? [] : try dictation.store.trainingSentences(language) ?? []
+        var sentences = mixed ? [] : try dictation.store.trainingSentences(language) ?? []
         var input: [String: Any] = [named.0: named.1, "example": try JSONSerialization.jsonObject(with: JSONEncoder().encode(example))]
         if !sentences.isEmpty { input["avoid"] = sentences.map(\.text) }
         let data = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])
         let (answer, llm) = try await dictation.ask(instructions: Prompts.load(prompt, root: dictation.store.root), input: String(decoding: data, as: UTF8.self))
+        // Read again: sentences written while this request was out count too.
+        if !mixed { sentences = try dictation.store.trainingSentences(language) ?? [] }
         guard let written = TestPhrase.written(answer.text, example: example, avoid: Set(sentences.map { TestPhrase.key($0.text) })) else { throw FennecError("Too few phrases.") }
         setID = try dictation.store.createRecordedSet(name: "Voice test\(inLanguage) · \(Date().formatted(date: .abbreviated, time: .omitted))", phrases: written,
                                                      language: language, languages: languages, writtenBy: ["llm": llm, "prompt": prompt])
@@ -193,14 +197,14 @@ final class VoiceTest: ObservableObject {
             inputs.append((category, String(decoding: try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]), as: UTF8.self)))
         }
         let dictation = dictation
-        let answers = try await withThrowingTaskGroup(of: (String, String, String).self) { group in
+        var answers: [String: String] = [:], llm = ""
+        try await withThrowingTaskGroup(of: (category: String, text: String, llm: String).self) { group in
             for (category, input) in inputs { group.addTask { let (answer, llm) = try await dictation.ask(instructions: instructions, input: input); return (category, answer.text, llm) } }
-            var answers: [(String, String, String)] = []
-            for try await answer in group { answers.append(answer) }
-            return answers
+            for try await answer in group { answers[answer.category] = answer.text; llm = answer.llm }
         }
-        guard let sentences = TestPhrase.sentences(Dictionary(answers.map { ($0.0, $0.1) }) { first, _ in first }, example: example, avoid: Set(avoid.map { TestPhrase.key($0.text) })),
-              let llm = answers.first?.2 else { throw FennecError("Too few sentences.") }
+        // Read again: a voice test written while these requests were out counts too.
+        let tested = try dictation.currentSet(language).flatMap(dictation.store.recordedSetPhrases) ?? []
+        guard let sentences = TestPhrase.sentences(answers, example: example, avoid: Set(tested.map { TestPhrase.key($0.text) })) else { throw FennecError("Too few sentences.") }
         try dictation.store.saveTrainingSentences(sentences, language: language, writtenBy: ["llm": llm, "prompt": Self.sentencesPrompt])
         phrases = sentences; reload()
     }
@@ -409,8 +413,12 @@ final class VoiceTest: ObservableObject {
         // A sentence is kept in this round once it has more kept takes than the round's number: the least-read sentence's
         // count the first time, then the most-read one's at Record another round. A finished round stays finished.
         let (counts, newest) = sentenceTakes()
-        let round = defaults.object(forKey: roundKey) as? Int ?? phrases.map { counts[$0.text] ?? 0 }.min() ?? 0
-        defaults.set(round, forKey: roundKey)
+        let round = defaults.object(forKey: roundKey) as? Int ?? {
+            let first = phrases.map { counts[$0.text] ?? 0 }.min() ?? 0
+            defaults.set(first, forKey: roundKey)
+            return first
+        }()
+        if language != Language.english { waitingMinutes = Suggestions.waitingMinutes(dictation.history, language: language) }
         let current = Dictionary(uniqueKeysWithValues: phrases.filter { (counts[$0.text] ?? 0) > round }.map { ($0.id, newest[$0.text]!) })
         if current != kept { kept = current }
     }
