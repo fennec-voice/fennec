@@ -35,7 +35,7 @@ def test_a_trial_or_a_run_that_beat_no_epoch_packages_nothing(volume, monkeypatc
     monkeypatch.setattr(package, "export_fennec", lambda *args: pytest.fail("nothing may be packaged"))
     assert cli.main(["whisper-large-v3-turbo", "~/export", "--name", "v1", *options]) == 0
     assert says in capsys.readouterr().out
-    assert calls == [((Path("~/export"), "whisper-large-v3-turbo", "v1"), {"trial_steps": 5 if options else 0})]
+    assert calls == [((Path("~/export"), "whisper-large-v3-turbo", "v1"), {"language": "en", "trial_steps": 5 if options else 0})]
 
 
 def test_the_command_has_no_subcommands():

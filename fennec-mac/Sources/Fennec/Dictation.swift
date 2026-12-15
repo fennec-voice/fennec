@@ -276,7 +276,8 @@ final class Dictation: ObservableObject {
     func refreshTunes() { do { tunes = try store.tunes(); updateSuggestions() } catch { message = error.localizedDescription } }
     /// Home's next card, the menu's line and the notification. `packages` and `enabled` are passed while they change.
     private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
-        let own = (packages ?? models.packages).map { manifest, directory in
+        // English's speech for training counts against English's models only.
+        let own = (packages ?? models.packages).filter { $0.0.heard == Language.english }.map { manifest, directory in
             let id = "imported:" + directory.lastPathComponent
             return Suggestions.Own(id: id, name: manifest.name, createdAt: manifest.created_at, on: (enabled ?? models.enabled).contains(id))
         }
@@ -395,7 +396,8 @@ final class Dictation: ObservableObject {
     }
     private func compare(_ id: String, on held: Set<String>) async {
         guard let model = models.catalog.first(where: { $0.id == id }), models.limitations(model).isEmpty, fits(model),
-              let takes = try? store.testRecordings(sets: [TestSet.dictationsID]).filter({ held.contains($0.id) }),
+              // Only its own language's: a model of the voice hears one language.
+              let takes = try? store.testRecordings(sets: [TestSet.dictationsID]).filter({ held.contains($0.id) && model.hears($0.language) }),
               let done = try? store.resulted(takes.map(\.id), succeeded: true) else { return }
         let todo = takes.filter { done[$0.id]?.contains(id) != true }
         guard !todo.isEmpty else { return }
@@ -418,7 +420,7 @@ final class Dictation: ObservableObject {
             if processed != nil {
                 if let input = try? await prepare(take) {
                     // Its answer or failure is saved; only saving it can throw.
-                    do { failures = try await transcribe(model, input: input).error == nil ? 0 : failures + 1 } catch { break }
+                    do { failures = try await transcribe(model, input: input, language: take.language).error == nil ? 0 : failures + 1 } catch { break }
                 } else { failures += 1 }
                 if failures == 3 { break }
             }
@@ -457,14 +459,16 @@ final class Dictation: ObservableObject {
         }
         return BatchInput(take: take, models: models, audio: destination, processedID: id, duration: audio.duration)
     }
-    /// Export for training: every take for training gets its processed audio first, if it has none yet (training speech
-    /// is never heard by a model, so nothing made it), so fennec-trainer never skips one for want of it.
+    /// Export for training, in every language a model can be trained in: every take for training gets its processed audio
+    /// first, if it has none yet (training speech is never heard by a model, so nothing made it), so fennec-trainer never
+    /// skips one for want of it.
     func export(to url: URL) async throws {
+        let languages = Language.trainable(self.languages, catalog: models.catalog)
         // Asked of the store again after each pass, so a take kept meanwhile is never exported without it.
-        while case let missing = try store.recordings().filter({ try $0.trains && store.latestProcessed($0.id) == nil }), !missing.isEmpty {
+        while case let missing = try store.recordings().filter({ take in try languages.contains(where: take.forTraining) && store.latestProcessed(take.id) == nil }), !missing.isEmpty {
             for take in missing { _ = try await prepare(take) }
         }
-        try store.export(to: url)
+        try store.export(to: url, languages: languages)
     }
     /// A Stop sends nothing more; the requests already sent are saved.
     private func backfillTake(_ input: BatchInput) async throws {

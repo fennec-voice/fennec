@@ -443,7 +443,7 @@ struct DictationSheet: View {
             if take.finalText != nil, take.toCheck == nil {
                 Toggle(Use.training.name(heardAs: take.language), isOn: Binding(get: { (use ?? take.use) == .training }, set: { let new: Use = $0 ? .training : .leftOut; use = new == take.use ? nil : new }))
                     .toggleStyle(.checkbox).help(take.language == Language.english ? "For training: trained on, and scores the models. Left out: kept here, never trained on or scored."
-                                                 : "For training later: trained on once training hears this language; until then, kept like Left out. Left out: kept here, never trained on or scored.")
+                                                 : "For training later: in Export for training; scored and sent to Fennec server once Fennec trains this language. Left out: kept here, never trained on or scored.")
             }
             Spacer()
             if take.finalText != nil, editing {

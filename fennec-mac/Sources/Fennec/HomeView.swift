@@ -151,7 +151,8 @@ struct HomeView: View {
     }
 
     private func load() {
-        let store = dictation.store, active = dictation.models.active.map(\.id)
+        // Home scores English's dictations: the models in use that hear English.
+        let store = dictation.store, active = dictation.models.active.filter { $0.hears(Language.english) }.map(\.id)
         let since = dictation.models.own.mapValues(\.created_at)
         scores = (try? store.scores(models: active, sets: [TestSet.dictationsID], since: since)) ?? [:]
         phrases = nil

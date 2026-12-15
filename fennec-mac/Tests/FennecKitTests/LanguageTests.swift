@@ -222,6 +222,14 @@ import Testing
     try f.store.export(to: output)
     let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: output.appendingPathComponent("manifest.json"))) as! [String: Any]
     #expect((manifest["dictations"] as! [[String: Any]]).map { $0["id"] as? String } == [english.id])
+    // Exported in every language a model can be trained in, each dictation with its language; Mixed never is.
+    let mixed = try f.dictation([("A", "hello здравей"), ("B", "hello здравей")], final: "Hello, здравей")
+    try f.store.setLanguage(mixed.id, "mixed")
+    let both = f.root.appendingPathComponent("export-both")
+    try f.store.export(to: both, languages: ["en", "bg"])
+    let all = try JSONSerialization.jsonObject(with: Data(contentsOf: both.appendingPathComponent("manifest.json"))) as! [String: Any]
+    #expect(all["format"] as? Int == 2)
+    #expect(Set((all["dictations"] as! [[String: Any]]).map { "\($0["id"]!) \($0["language"]!)" }) == ["\(english.id) en", "\(bulgarian.id) bg"])
     // Left out, it reads Left out.
     try f.store.setUse([bulgarian.id], .leftOut)
     #expect(Use.leftOut.name(heardAs: "bg") == "Left out")
@@ -244,7 +252,7 @@ import Testing
     let cohere = try #require(entries.first { $0.id == "cohere-transcribe-2b" })
     #expect(cohere.hears("de") && !cohere.hears("bg") && !cohere.hears("mixed", speaker: ["en", "de"]))
 
-    // A model of the speaker's voice hears English only, whatever its base hears.
+    // A model of the speaker's voice hears only its language, whatever its base hears: English for format 1.
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("fennec-own-\(UUID().uuidString)")
     let suite = "fennec-own-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
     defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
@@ -253,8 +261,16 @@ import Testing
     try Data("""
         {"format":1,"name":"Fennec v1","base":"whisper-large-v3","runtime":"whisper.cpp","files":[],"trained_on":[],"heldout_wer":null,"created_at":"2026-10-14T18:02:00Z"}
         """.utf8).write(to: package.appendingPathComponent("manifest.json"))
-    let own = try #require(try Models(root: root, entries: [whisper], defaults: defaults, prepareAtLaunch: false).catalog.first(where: \.isOwn))
+    let bulgarian = root.appendingPathComponent("models/imported-2.fennecmodel")
+    try FileManager.default.createDirectory(at: bulgarian, withIntermediateDirectories: true)
+    try Data("""
+        {"format":2,"language":"bg","name":"Fennec bg v1","base":"whisper-large-v3","runtime":"whisper.cpp","files":[],"trained_on":[],"heldout_wer":null,"created_at":"2026-10-14T18:02:00Z"}
+        """.utf8).write(to: bulgarian.appendingPathComponent("manifest.json"))
+    let catalog = try Models(root: root, entries: [whisper], defaults: defaults, prepareAtLaunch: false).catalog
+    let own = try #require(catalog.first { $0.id == "imported:imported-1.fennecmodel" })
     #expect(own.languages == nil && own.withoutLanguage == nil && !own.hears("bg"))
+    let ownBulgarian = try #require(catalog.first { $0.id == "imported:imported-2.fennecmodel" })
+    #expect(ownBulgarian.languages == ["bg"] && ownBulgarian.hears("bg") && !ownBulgarian.hears("en") && !ownBulgarian.hears("mixed", speaker: ["en", "bg"]))
 }
 
 // MARK: Each language's models and its voice test (spec › Languages, Voice test in another language)

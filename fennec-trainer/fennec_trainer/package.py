@@ -98,7 +98,7 @@ def export_fennec(base: str, name: str) -> Path:
             f.write((weight.astype(np.float32) + scale * (b @ a)).astype(np.float16).tobytes())
 
     trained = json.loads((adapter / "manifest.json").read_text())
-    manifest = {"format": 1, "name": f"{base} {name}", "base": base, "runtime": "whisper.cpp",
+    manifest = {**models.package_format(trained), "name": f"{base} {name}", "base": base, "runtime": "whisper.cpp",
                 "files": [{"path": "ggml-model.bin", "bytes": target.stat().st_size, "sha256": export.sha256(target)}],
                 "trained_on": [Path(trained["export"]["path"]).name], "heldout_wer": None, "created_at": models.now_iso()}
     (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

@@ -102,7 +102,7 @@ def package_voxtral(name: str) -> dict:
         target = stage / "model.gguf"
         subprocess.run(["/opt/transcribe/build/bin/transcribe-quantize", str(reference), str(target),
                         "--quant", "Q4_K_M"], check=True)
-    manifest = {"format": 1, "name": f"Voxtral Mini 3B {name} Q4_K_M",
+    manifest = {**models.package_format(trained), "name": f"Voxtral Mini 3B {name} Q4_K_M",
                 "base": "mistralai/Voxtral-Mini-3B-2507", "runtime": "transcribe.cpp",
                 "files": [{"path": "model.gguf", "bytes": target.stat().st_size, "sha256": export.sha256(target)}],
                 "trained_on": [Path(trained["export"]["path"]).name], "heldout_wer": None, "created_at": models.now_iso(),
@@ -143,10 +143,12 @@ def _train(base: str, name: str, options: dict) -> dict:
         volume.commit()
 
 
-def train(folder: Path, base: str, name: str, *, log=print, **options) -> dict:
-    """Train on the export in `folder`, after reading and checking it here. An
-    adapter already here, trained on this export, is returned as it is."""
+def train(folder: Path, base: str, name: str, *, language: str = "en", log=print, **options) -> dict:
+    """Train on the export's dictations in `language`, after reading and
+    checking the export here. An adapter already here, trained on this export
+    in this language, is returned as it is."""
     export.validate_name(name, "adapter name")
+    models.check_language(base, language)
     local_dir = models.adapter_dir(base, name)
     remote_dir = "models/" + local_dir.relative_to(models.MODELS_DIR).as_posix()
     trial = options.get("trial_steps")
@@ -162,11 +164,13 @@ def train(folder: Path, base: str, name: str, *, log=print, **options) -> dict:
             manifest = json.loads((local_dir / "manifest.json").read_text())
             if manifest["export"]["manifest_sha256"] != export.fingerprint(folder):
                 raise ValueError(f"'{name}' was trained on another export; pick a new name to train on this one.")
+            if manifest.get("language", "en") != language:  # an adapter from before languages is English
+                raise ValueError(f"'{name}' was trained in '{manifest.get('language', 'en')}'; pick a new name to train in '{language}'.")
             log(f"'{name}' is already trained: {local_dir}")
             return manifest
-    takes, skipped = export.read(folder)
+    takes, skipped = export.read(folder, language)
     selection, selected = export.select(
-        takes, skipped, {"path": str(folder.expanduser().resolve()), "manifest_sha256": export.fingerprint(folder)})
+        takes, skipped, {"path": str(folder.expanduser().resolve()), "manifest_sha256": export.fingerprint(folder)}, language)
     log(f"uploading the audio of {len(selection['train'])} training, {len(selection['dev'])} dev and "
         f"{len(selection['heldout'])} held-out takes…")
     with volume.batch_upload(force=True) as batch:
@@ -176,7 +180,13 @@ def train(folder: Path, base: str, name: str, *, log=print, **options) -> dict:
     log(f"training on a Modal {GPU}; it keeps running if this terminal closes (rerun this command to fetch the result)")
     with modal.enable_output(), app.run(detach=True):
         manifest = _train.remote(base, name, options)
-    return manifest if trial else _download(remote_dir, local_dir)
+    if trial:
+        return manifest
+    manifest = _download(remote_dir, local_dir)
+    # Another run of this name (another export or language) may have finished there meanwhile.
+    if (manifest["export"]["manifest_sha256"], manifest.get("language", "en")) != (export.fingerprint(folder), language):
+        raise ValueError(f"'{name}' on Modal was trained on another export or language; pick a new name.")
+    return manifest
 
 
 def _remote_files(remote_dir: str) -> list[str]:

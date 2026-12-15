@@ -179,7 +179,8 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         let root = folder ?? FileManager.default.temporaryDirectory.appendingPathComponent("fennec-test-\(UUID().uuidString)"), store = try Store(root: root)
         defaults = UserDefaults(suiteName: suite)!
         defaults.set(base.absoluteString, forKey: DefaultsKey.serverURL)
-        let whisper = Model(id: "whisper-large-v3-turbo", name: "Whisper large-v3-turbo", kind: "local", runtime: "whisper.cpp")
+        var whisper = Model(id: "whisper-large-v3-turbo", name: "Whisper large-v3-turbo", kind: "local", runtime: "whisper.cpp")
+        whisper.languages = ["en", "bg"]
         app = try Dictation(store: store, models: Models(root: root, entries: [whisper], defaults: defaults, prepareAtLaunch: false), defaults: defaults, recorder: FakeCapture())
         super.init(root: root, store: store)
         app.readKey = { [weak self] in self?.keys[$0] }
@@ -563,11 +564,20 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
                                                     "files": [["path": "ggml-model.bin", "bytes": weights.count, "sha256": sha]], "trained_on": ["export"],
                                                     "created_at": "2099-01-01T00:00:00+00:00"]).write(to: package.appendingPathComponent("manifest.json"))
         let own = try await data.app.models.add(package)
+        // Beside it, a Bulgarian model of the voice: it is never run on an English dictation.
+        let bulgarian = data.root.appendingPathComponent("cli-bg.fennecmodel")
+        try FileManager.default.createDirectory(at: bulgarian, withIntermediateDirectories: true)
+        try weights.write(to: bulgarian.appendingPathComponent("ggml-model.bin"))
+        try JSONSerialization.data(withJSONObject: ["format": 2, "language": "bg", "name": "cli-bg-v1", "base": "whisper-large-v3-turbo", "runtime": "whisper.cpp",
+                                                    "files": [["path": "ggml-model.bin", "bytes": weights.count, "sha256": sha]], "trained_on": ["export"],
+                                                    "created_at": "2099-01-01T00:00:00+00:00"]).write(to: bulgarian.appendingPathComponent("manifest.json"))
+        let ownBulgarian = try await data.app.models.add(bulgarian)
         data.app.quiet = 0
         data.app.inferenceOverride = { _, _, _ in Inference(text: "note number one send the report to ana", latency: 0.2) }
         data.app.compareHeldout()
         try await wait { (try? data.store.hasResult(held.id, model: own.id, succeeded: true)) == true && data.app.comparing == nil }
         #expect(try !data.store.hasResult(trained.id, model: own.id, succeeded: false))
+        #expect(try !data.store.hasResult(held.id, model: ownBulgarian.id, succeeded: false))
         let fair = try data.store.scores(models: ["A", own.id], since: data.app.models.own.mapValues(\.created_at))
         #expect(fair[own.id]?.count == 1 && fair[own.id]?.heldout == 1 && fair["A"]?.count == 1)
     }

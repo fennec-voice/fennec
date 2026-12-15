@@ -16,12 +16,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("base", choices=BASES)
     parser.add_argument("export", help="the folder Fennec's Export wrote; the latest holds every dictation")
     parser.add_argument("--name", required=True, help="adapter and package name")
+    parser.add_argument("--language", default="en", help="train on the export's dictations in this language (default en)")
     parser.add_argument("--trial-steps", type=int, default=0, help="only run this many steps to measure speed; saves nothing")
     args = parser.parse_args(argv)
     from . import gpu, package
 
     try:
-        manifest = gpu.train(Path(args.export), args.base, args.name, trial_steps=args.trial_steps)
+        manifest = gpu.train(Path(args.export), args.base, args.name, language=args.language, trial_steps=args.trial_steps)
         if args.trial_steps:
             t = manifest["trial"]
             print(f"Trial: {t['seconds_per_take']} s per take, about {t['epoch_minutes']} min per epoch "

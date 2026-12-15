@@ -19,10 +19,10 @@ def distinct_texts(n):
     return [" ".join(WORDS[(i * k) % len(WORDS)] for k in (1, 3, 7)) + f" {i}" * 3 for i in range(n)]
 
 
-def write_export(root, dictations):
+def write_export(root, dictations, format=1):
     """A Fennec training export: one dictation per dict, each with `text`, and
     optionally `silent` (digital silence), `processed: False` or `respeaks`
-    (a list of inserted texts)."""
+    (a list of inserted texts); in format 2, each with its `language` (en)."""
     (root / "audio").mkdir(parents=True)
     entries, n = [], 0
 
@@ -41,8 +41,9 @@ def write_export(root, dictations):
         entries.append({"id": f"d{i}", "created_at": "2026-10-23T11:00:00Z", "device": {"uid": "mic", "name": "Mic"},
                         "final_text": d["text"], "transcriptions": [],
                         **clip(d.get("silent", False), d.get("processed", True)),
-                        "respeaks": [{"inserted": r, "selection": "", "transcriptions": [], **clip()} for r in d.get("respeaks", [])]})
-    (root / "manifest.json").write_text(json.dumps({"format": 1, "dictations": entries}))
+                        "respeaks": [{"inserted": r, "selection": "", "transcriptions": [], **clip()} for r in d.get("respeaks", [])],
+                        **({"language": d.get("language", "en")} if format == 2 else {})})
+    (root / "manifest.json").write_text(json.dumps({"format": format, "dictations": entries}))
     return root
 
 

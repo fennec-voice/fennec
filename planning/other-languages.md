@@ -276,11 +276,6 @@ Owned spec: `fennec-mac/docs/spec.md` › Exchange with fennec-trainer.
   - It keys its cache of slices by language and text.
   - It runs the model in the recording's language; the English default on
     that path goes.
-- **`TrainerSplit.swift` follows the trainer's split for every language,**
-  with the new normalizer and test vectors shared by both projects in
-  several scripts. A text the port can't handle exactly gets no held-out
-  rule, and the model is left without held-out dictations from it, rather
-  than guessing.
 - **Tests:**
   - export round trip with two languages;
   - resume refused across languages;
@@ -329,6 +324,12 @@ new format number, and the fake trainer and both projects change together.
 
 Owned spec: `fennec-mac/docs/spec.md`.
 
+- **`TrainerSplit.swift` follows the trainer's split for every language,**
+  with the new normalizer and test vectors shared by both projects in
+  several scripts. A text the port can't handle exactly gets no held-out
+  rule, and the model is left without held-out dictations from it, rather
+  than guessing. (Moved from PR 2: until this PR only English dictations
+  score, so another language's split has nothing to find.)
 - **Use:** a dictation in a language that can be trained is For training.
   Mixed, and a language no base hears, stay For training later.
 - **What trains and what scores are separate, and scores are per

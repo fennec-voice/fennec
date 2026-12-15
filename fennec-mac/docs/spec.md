@@ -565,9 +565,10 @@ table; a dictation is edited in a sheet.
   (neither, but kept). Pasted dictations start For training. One not heard as English
   ([Languages](#languages)) reads **For training later** instead (its
   checkbox ticked, with that as its help) and,
-  until training hears other languages, is treated as Left out everywhere:
-  never scored, used in Tune, exported, sent to a Fennec server or counted
-  in the speech for training. ⌘L leaves
+  until training hears other languages, is treated as Left out everywhere
+  but Export for training…, which includes it when a model can be trained in
+  its language ([Dictations out](#dictations-out)): never scored, used in
+  Tune, sent to a Fennec server or counted in the speech for training. ⌘L leaves
   the selection out, or puts it back For training when all of it is already
   left out.
 - **The sheet** (on the Fennec window): the time, app, language and
@@ -1417,6 +1418,8 @@ imports them as model packages ([format](#fine-tuned-models-in)), chosen in
 an open panel or downloaded from the server. An imported model appears in Models as its
 own entry, marked Yours, scored separately from its base and only on
 dictations recorded after its `created_at` or held out from its training.
+It hears only the one language it was trained in (English for a format-1
+package), whatever its base hears.
 A model collected from a Fennec server comes with the session's held-out
 takes, which none of its models trained on. A model with a list keeps it,
 even an empty one or one whose dictations were all deleted since; one still
@@ -1427,7 +1430,9 @@ Fennec never saw may have changed what it trained on) gets its held-out
 dictations from fennec-trainer's own rule, which Fennec mirrors
 (`TrainerSplit.swift`, fennec_trainer/export.py `_slice` with Whisper's
 English normalizer, the same vectors pinned in both projects' tests;
-changing it needs both). The rule is used conservatively, so it never
+changing it needs both). The mirror is English's only: only English
+dictations score so far, and another language's normalizer comes with
+them. The rule is used conservatively, so it never
 counts a dictation the model could have trained on: the dictations that
 score, recorded before its `created_at`, with processed audio, whose newest
 final is no newer than it, never fixed on a Fennec server's page, and every
@@ -1438,7 +1443,7 @@ bytes, as the trainer hashes them (NFC and NFD differ). Texts are sliced off
 the main actor before a comparison, and the result is kept until anything
 is written. As soon as it is imported (or,
 for one imported before the server knew them, when they arrive), Fennec runs
-it on this Mac on each of those dictations that is still in Fennec and
+it on this Mac, in its language, on each of those dictations in its language that is still in Fennec and
 scores (approved, For training, not to check, not training speech), on the
 processed audio the models in use heard then, one at a time, each only
 after 5 seconds without a dictation or a batch; a dictation's own requests
@@ -1453,7 +1458,8 @@ model's, and Models' scores refresh when it ends, so Models compares it at
 once with the cloud models that heard those dictations. A dictation that
 failed is asked again at the next launch or when new held-out dictations
 arrive. Import checks the format version,
-that the runtime is one the app has, the base is in the catalog and every
+that the runtime is one the app has, the base is in the catalog and hears
+the package's language, which is written with spaces between words, every
 file's SHA256, and refuses a name that already exists, except for a model
 downloaded from a Fennec server, which takes the next free name ("whisper
 v1 (2)"), since every session numbers its own runs.
@@ -1800,7 +1806,8 @@ A `<name>.fennecmodel/` folder exported by fennec-trainer:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
+  "language": "bg",
   "name": "whisper-large-v3 v1",
   "base": "whisper-large-v3",
   "runtime": "whisper.cpp",
@@ -1810,6 +1817,10 @@ A `<name>.fennecmodel/` folder exported by fennec-trainer:
   "created_at": "2026-10-14T18:02:00Z"
 }
 ```
+
+A model in English is written as format 1, with no `language`, which every
+Fennec reads; another language's is format 2 with its `language`, an ISO
+639-1 code. Fennec reads both, format 1 as English.
 
 The weights are merged into a full model in the runtime's format. fennec-trainer
 writes Whisper and Voxtral Mini 3B packages when `fennec-train` finishes training
@@ -1834,17 +1845,18 @@ diagnostics do not write dictations or training data.
 ### Dictations out
 
 Models' **Export for training…** writes a folder with the raw and processed
-WAVs of all approved dictations For training (none still to check; any
-without processed audio, such as training speech, gets it first), and a
-`manifest.json`. `respeaks` is empty except for an older dictation's
+WAVs of all approved dictations For training, in every language a model can
+be trained in ([Languages](#languages); never Mixed), each with its
+`language` (none still to check; any without processed audio, such as
+training speech, gets it first), and a `manifest.json`. `respeaks` is empty except for an older dictation's
 say-it-again clips ([Older databases](#older-databases)):
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "exported_at": "…",
   "dictations": [{
-    "id": "…", "created_at": "…",
+    "id": "…", "created_at": "…", "language": "en",
     "audio": "audio/….wav", "processed_audio": "audio/….processed.wav",
     "final_text": "…", "device": {"uid": "…", "name": "…"},
     "transcriptions": [{"model": "…", "text": "…"}],
@@ -1857,8 +1869,10 @@ say-it-again clips ([Older databases](#older-databases)):
 
 Exporting changes nothing in the app's data, except that it saves the processed
 audio it makes for a take without any.
-`fennec-train <base> <export-folder> --name NAME` reads the export where it is,
-trains on its corrected text and processed audio, and records the export's
+Format 1, from older apps, has no `language`: every dictation is English.
+`fennec-train <base> <export-folder> --name NAME [--language CODE]` reads the export where it is,
+trains on the corrected text and processed audio of its dictations in that
+language (English by default), and records the export's
 manifest SHA256 with the adapter. Each export holds every approved
 dictation, so the latest one is the whole dataset.
 
@@ -2207,7 +2221,7 @@ keys or displays they name.
 - [ ] Adding a language opens New tune… with it and A voice test; its first voice test asks the combining LLM for its phrases once, sending none of the speaker's data, keeps them with at least 20 usable phrases and offers Try again otherwise; a later tune reuses them. The voice test in Bulgarian records those phrases, ranks only the cloud models the key can use that hear Bulgarian, asks each in Bulgarian and keeps its takes apart from English's; with none it says so; Use these models for Bulgarian sets exactly the ticked models as Bulgarian's, and closing or Not now changes no models.
 - [ ] Live, with the owner's voice: a Bulgarian voice test settles, and Bulgarian dictations afterwards go to the models it chose.
 - [ ] In Review, the pop-up button shows the dictation's own language; ⌘L and a choice hear it again, replace the review and change the dictation language; Esc or a failure leaves the review as it was; nothing runs while the menu is only open.
-- [ ] A dictation not heard as English reads For training later in Dictations and is in no score, tune, export, Fennec server session or speech for training.
+- [ ] A dictation not heard as English reads For training later in Dictations and is in no score, tune, Fennec server session or speech for training; Export for training… includes it, with its language, when a model can be trained in that language, and never a Mixed one.
 - [ ] The gallery draws Listening with the segmented control and Review with the pop-up button; VoiceOver reads the control as Dictation language with its selection.
 - [ ] Live, with the owner's voice: with Bulgarian added and the dictation language English, English dictations are heard exactly as before; a Bulgarian and a mixed dictation heard as English come out right after hearing them again as Bulgarian and as Mixed.
 - [ ] An English dictation heard again as Bulgarian, then Esc or a new guess, then Paste: its scores, sheet, export and a Fennec server session use only the answers asked in the language it was pasted as.

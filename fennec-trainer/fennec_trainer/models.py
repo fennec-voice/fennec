@@ -73,6 +73,14 @@ def check_language(base: str, language: str) -> None:
         raise ValueError(f"{base} can't be trained in '{language}': it doesn't hear it, or it is written without spaces.")
 
 
+def package_format(trained: dict) -> dict:
+    """A package's format and language, from its adapter's manifest: an English
+    model stays format 1, which older Fennec apps read; another language's is
+    format 2 with its `language` (an adapter from before languages is English)."""
+    language = trained.get("language", "en")
+    return {"format": 1} if language == "en" else {"format": 2, "language": language}
+
+
 def hf_classes(entry: dict) -> tuple[Any, Any]:
     """transformers' (processor, model) classes, e.g. WhisperProcessor and WhisperForConditionalGeneration."""
     import transformers
