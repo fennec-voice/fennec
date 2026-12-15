@@ -1,29 +1,65 @@
 # Training in other languages
 
-Plan, 2026-12-15. Status: proposed, awaiting the owner's approval.
+Plan, 2026-12-15. Status: proposed, awaiting the owner's approval. Revised
+after the reviews on PR #43.
 
-Fennec hears other languages (Bulgarian first), tunes them with a voice test
-and keeps their dictations, but it trains in English only. Every project
-blocks other languages on purpose. This plan lifts those blocks, one language
-per model.
+Fennec hears other languages, tunes them with a voice test and keeps their
+dictations, but it trains in English only; every project blocks other
+languages on purpose. This plan lifts those blocks for **any language a
+training base hears**, one language per model. Bulgarian is the first the
+owner will use, and below it is only ever an example: nothing in the code
+may be specific to it.
 
-## Decision
+## Decided
 
-**A fine-tuned model is trained on one language and used for that language
-only.** There are no mixed-language models. The owner chose this on
-2026-12-15, by judgement rather than evidence. Two reasons:
+All decided by the owner on 2026-12-15.
 
-- a model that focuses on one language should hear it better;
-- the best English bases don't need to hear Bulgarian at all.
+- **One language per model.** A training run, a server session and a model
+  package each have exactly one language. The speaker's own model hears only
+  its language. **Mixed** dictations train nothing for now and stay For
+  training later. Why: a model that focuses on one language should hear it
+  better, and the best English bases don't need to hear other languages.
+  This is a judgement, not yet backed by evidence.
+- **Generic.** Every solution fits any non-English language: no lists,
+  prompts, rules or tests that work only for Bulgarian or only for Cyrillic.
+- **Scores per language.** Each language has its own scores, Models table,
+  Tune and suggestions. One language's dictations never count in another's
+  scores, and are never sent to another's models.
+- **One export with every language.** Export for training… writes every
+  language that can be trained. The command line picks one with `--language`.
+  The latest export stays the whole dataset.
+- **One server session at a time.** Each session is in one language. A
+  second language starts once the first session has been collected and
+  deleted. The server's one-session rule doesn't change.
+- **Training sentences in every language,** written by the combining LLM the
+  same way Tune's voice test writes another language's phrases.
+- **No non-commercial licences.** Every model and tool the trainer uses,
+  weights included, is MIT, Apache-2.0, BSD or similar.
 
-What follows from it:
+## Which languages can be trained
 
-- A training run, a server session and a model package each have exactly one
-  language.
-- The app uses the speaker's own model only on dictations in its language. An
-  English model never hears a Bulgarian dictation, and the reverse is true too.
-- **Mixed** dictations train nothing for now. They stay For training later.
-  Whether a mix gets its own model can be decided once there is evidence.
+A language can be trained when all three hold:
+
+- it is one of the speaker's languages;
+- a training base hears it;
+- it is written with spaces between words.
+
+The app already leaves out Japanese, Chinese, Thai, Lao, Khmer, Burmese and
+Tibetan (`Language.unspaced`), because word error rate can't rank them. The
+trainer's WER and split have the same limit, so the trainer refuses them
+too.
+
+- **Which bases hear which languages** is in the trainer (`models.py`).
+  Whisper hears its full language list. Voxtral Mini 3B hears the eight on
+  Mistral's model card: en, es, fr, pt, hi, de, nl, it. That leaves out
+  Bulgarian, for example.
+- **The app knows offline.** It reads the same list from its catalog
+  entries for those bases, which already list the languages each hears.
+  Settings offers every language any cloud model hears; a language no
+  training base hears is kept and tuned as today, but never offered for
+  training.
+- **If the app and the trainer disagree,** the trainer's refusal
+  (`unsupported_language`) is what the speaker sees.
 
 ## Where things stand
 
@@ -31,52 +67,74 @@ What follows from it:
 
 | Project | Where | What |
 |---|---|---|
-| App | `fennec-mac/docs/spec.md` › Dictations › Use | A dictation not heard as English is For training later: never exported, never sent to a server, never counted as training speech |
-| App | `Server.swift` `SessionManifest.build` | A session's language is always `en` |
-| App | spec › Dictations out | The export manifest has no language |
-| App | spec › Fine-tuned models in | The package has no language. Spec › Languages: "the speaker's own are shared by every language" |
+| App | `Store.swift` `Recording.trains`; spec › Dictations › Use | A dictation not heard as English is For training later: never trained on, scored, exported or sent |
+| App | `Models.swift` (the speaker's models) | The speaker's own models are set to English in code (`languages = nil`) |
+| App | `Train.swift`, `Server.swift` `SessionManifest.build` | A session's language is always `en` (the parameter exists, but no caller passes it) |
+| App | spec › Dictations out, Fine-tuned models in | The export and the package have no language |
+| App | `Dictation.swift` `transcribe` | The language defaults to English; the held-out comparison never passes one |
+| App | `Tune.swift` | A tune on past dictations asks every model in English |
 | Server | `convex/training.ts` `trainsLanguage` | Go refuses a session that isn't English (`unsupported_language`); review still works |
 | Server | `convex/training.ts` (the dataset body) | Sends `language: "en"` to the trainer |
 | Trainer | `server.py` `/dataset` | Refuses any `language` but `en` |
-| Trainer | `finetune.py`, `models.py` | Whisper's prefix tokens and Voxtral's transcription request are set to English, in training and in scoring |
+| Trainer | `finetune.py`, `models.py` | Whisper's prefix tokens and Voxtral's transcription request are set to English, in training and scoring |
 
-### What would break without an error if only the blocks were removed
+### What would go wrong if only the blocks were removed
 
-1. **Long takes are dropped.** `align.py` splits takes over 30 seconds for
-   Whisper with `facebook/wav2vec2-base-960h`, whose alphabet is A–Z.
-   Cyrillic words have no letters it knows, so they are skipped, the
-   alignment fails and the take is left out. Every Bulgarian take over
-   30 seconds would leave Whisper training without an error.
-2. **The scores hide mistakes.** `evaluate.py` scores with Whisper's
-   `EnglishTextNormalizer`, which strips diacritics. Checked on 2026-12-15:
-   "Здравей" becomes "здравеи" and "Йордан" becomes "иордан". A й/и mistake
-   (мой/мои) disappears from dev and held-out WER, and the best epoch is
-   chosen on that WER.
-3. **CLI models get no held-out dictations in the app.** The app's copy of
-   the trainer's split (`TrainerSplit.swift`) only counts texts made of Latin
-   characters, and normalizes them the English way. So a Bulgarian model
-   imported from the command line would never have held-out dictations to be
-   scored on.
-4. **Base models.**
-   - Voxtral Mini 3B (2507) supports 8 languages according to third-party
-     model pages, but not Bulgarian as far as is known. Mistral's own list
-     wasn't found; confirm it in the model card before shipping.
-   - Whisper large-v3 hears Bulgarian. Zero-shot CER is about 4% on FLEURS and
-     Common Voice (BuzzASR's model card), and a vendor gives about 15% WER on
-     FLEURS.
-   - No published zero-shot score for large-v3-turbo in Bulgarian was found.
-     Turbo is generally weaker on less common languages.
+1. **Long takes are dropped or cut wrongly.** `align.py` splits Whisper
+   training takes over 30 seconds with `facebook/wav2vec2-base-960h`, whose
+   alphabet is A–Z.
+   - A word with no A–Z letters is skipped. A take written all in another
+     script fails to align and is left out, with no error.
+   - A take with a few Latin words (a brand, a name) can still be cut
+     between them. The words between them then land in the wrong piece, so
+     audio and text no longer match.
+2. **The scores hide mistakes.** Scoring uses Whisper's
+   `EnglishTextNormalizer`, which strips diacritics and combining marks.
+   Checked on 2026-12-15: "Здравей" becomes "здравеи", so a й/и mistake
+   vanishes. The same happens to any language that marks meaning with
+   diacritics (č/c, ő/o, Hindi vowel signs). The best epoch is chosen on
+   that WER.
+3. **The split is English-only.** The trainer's split, and the app's copy of
+   it (`TrainerSplit.swift`), use the English normalizer. The app's copy
+   also only counts texts in Latin characters. So a model in another
+   language that was imported from the command line would never have
+   held-out dictations.
+4. **Scores mix languages.** `scores` follows `trains` (`Store.swift:57-61`),
+   and nothing filters by language. Lifting the gate alone would put
+   another language's dictations into all of these:
+   - Home and Models' English table;
+   - Words you had to fix;
+   - the `dictation_wer` hints the combining LLM gets, and consensus's
+     tie-break;
+   - Tune on past dictations, which would ask them in English;
+   - the Train suggestion.
+5. **The held-out comparison is English-only.** It runs the speaker's model
+   with no language, which defaults to English. Held-out dictations are
+   found by date and cached by text alone.
+6. **The command line can resume the wrong adapter.** Adapters are keyed
+   by base and name, and resuming checks only the export's SHA256. A
+   multilingual export has the same SHA256 for every language.
+7. **The server's word marks break on decomposed text.** `flags.ts`'s word
+   pattern has no `\p{M}`. A decomposed `й` (и + a combining breve) splits
+   the word in two, and the page's marks land on the wrong letters.
+   Languages missing from its script table are assumed to be Latin, so
+   Tajik's Cyrillic takes would start as Left out.
+8. **Training speech may have no processed audio,** and the command-line
+   trainer skips takes without it. A kept sentence makes none, export copies
+   only what exists, and only a server session makes the missing audio.
+   This already happens to English today.
 
 ### Already in place
 
-- Every recording stores its language.
-- Bulgarian dictations are kept with their audio, so they become training
-  data as soon as this lands.
-- The catalog lists the languages each model hears (`Catalog.swift`,
-  `languages`), and Models shows a table per language.
-- The server's manifest takes any language code (`validate.ts`). It flags
-  takes in another script (`flags.ts`, which knows `bg`), and
-  `unsupported_language` already exists in both contracts.
+- Every recording stores its language. Another language's dictations are
+  kept with their audio, so they become training data once this lands.
+- The catalog lists the languages each model hears, and Models has a table
+  per language for cloud models.
+- The server's manifest accepts any language code, and both contracts
+  already have `unsupported_language`.
+- The app-facing server API already carries a session's language. It passes
+  the package's manifest through without reading it, so the app–server
+  contract stays format 1.
 
 ## The work
 
@@ -87,184 +145,241 @@ sides in the same PR, as AGENTS.md requires.
 
 Owned spec: `fennec-mac/docs/spec.md` › Record training speech.
 
-The scarce part is Bulgarian speech, so this comes first. Takes recorded
-before the later PRs land wait as For training later and lose nothing.
+Speech in a new language is what's scarce, so this comes first. Takes
+recorded before PR 4 wait as For training later and lose nothing.
 
-- **Every language gets a set of training sentences to record,** not only
-  English. Record training speech asks which of the speaker's languages to
-  record when there is more than one, English first.
-- **The sentences are written by the combining LLM,** the same way Tune's
-  voice test writes another language's phrases:
-  - one request, the first time that language's training speech opens;
-  - with a bundled prompt next to `prompts/voice-test-phrases.md`, the
-    language's name and English's `training-set.json` as the example;
-  - 160 sentences in the same categories, written in the language rather
+- **Record training speech is for one of the speaker's languages that can
+  be trained.** With more than one, it asks which (English first). English
+  keeps the bundled `training-set.json`. Mixed has no training sentences.
+- **Another language's training sentences are written once by the
+  combining LLM**, its own set apart from the voice test's:
+  - a bundled prompt beside `prompts/voice-test-phrases.md`, with the
+    language's name and `training-set.json` as the example;
+  - the example's 160 sentences in its eight categories, Harvard included
+    (`harvard` 50, `request` 20, `numbers` 20, `short` 20, `follow_up` 15,
+    `question` 15, `prose` 12, `long` 8). For Harvard it asks for
+    phonetically varied sentences in the language, written for it rather
     than translated;
-  - checked the way `TestPhrase.written` checks a voice test's phrases;
-  - saved, and never written again for that language.
-- **No overlap with the voice test:** the request gets that language's
-  voice test phrases, when they exist, to avoid. The result is checked so
-  that no sentence repeats one of them.
-- **English keeps the bundled `training-set.json`.** Mixed gets no training
-  sentences, since no model trains on a mix.
-- **A kept take's recording has the set's language,** and otherwise is what
-  it is today: Training speech, approved, For training. Its use follows
-  PR 4: For training later until then.
-- **The speech card counts each language's speech separately,** so "Enough
-  speech to train?" is answered per language.
+  - written in several requests, one per category or a few categories at
+    once, to stay within the combining route's output limit;
+  - checked row by row like `TestPhrase.written` (a function of its own,
+    with the training set's count and categories);
+  - kept when at least 120 distinct sentences pass, with every category
+    represented. Otherwise it counts as failed and can be tried again.
+- **No sentence repeats a voice test phrase** in that language,
+  as compared after normalizing. Whichever set is written second gets the
+  other as phrases to avoid and is checked against it.
+- **Rounds, counts and readiness are per language.** The training round
+  preference is keyed by language. Takes are counted against that
+  language's set. The speech card shows each language's minutes. It says
+  "Enough speech to train?" only for languages that can be trained today.
+  Until PR 4, another language's minutes show as waiting for training. The
+  spec's "training speech are English" changes to "in its set's language".
+- **A kept take's recording has its set's language.** Otherwise it is what
+  it is today: Training speech, approved, For training.
+- **Export makes missing processed audio** for training speech, so a take
+  recorded and exported is never skipped by the trainer. The export still
+  never changes the app's data in any other way.
 - **Tests:**
-  - a language's sentences are written once and reused;
-  - a bad answer counts as failed;
-  - takes carry the language;
-  - the card counts per language;
-  - the gallery shows the screens in Bulgarian.
+  - sentences are written once and reused;
+  - a short or bad answer counts as failed;
+  - the sets don't overlap, whichever was written first;
+  - takes carry their language, and rounds and counts are per language;
+  - recording → export → `export.read` keeps the take on a fresh store;
+  - the gallery shows the screens in another language.
 
-### PR 1: Trainer, training in a language
+### PR 1: Trainer, training in a language (internal)
 
-Owned doc: `fennec-trainer/docs/fine-tuning.md`.
+Owned doc: `fennec-trainer/docs/fine-tuning.md`. No format, CLI or API
+changes; the public pieces come in PRs 2 and 3.
 
-- **Each base lists the languages it hears** (`models.py`), using Whisper's
-  language list and Voxtral's officially supported languages.
-  `fennec-train` and `/dataset` refuse a language the base doesn't hear
-  (`unsupported_language`).
-- **The run's language is set everywhere `en` is today**: Whisper's prefix
-  tokens, Voxtral's transcription request, base and dev/held-out scoring.
-- **A multilingual aligner for long takes, under a permissive licence**
-  (MIT, Apache-2.0 or BSD for both the code and the weights). Fennec is open
-  source and a paid hosted service is planned, so it must not depend on a
-  non-commercial licence, which would be easy to forget. That rules out
-  Meta's MMS aligner (CC-BY-NC).
-
-  Candidates, chosen by testing on real Bulgarian takes:
-  - Whisper itself (MIT), aligning the known text with its cross-attention
-    timestamps, as stable-ts's `align` does (MIT). It covers every language
-    Whisper hears, with no second model.
-  - A per-language CTC model with an Apache-2.0 licence, such as a
-    wav2vec2-XLSR fine-tune for the language, pinned like today's.
-
-  Check the licence of the weights, not only the code. English keeps
-  today's aligner unless the new one does as well on the English proofs.
-- **A normalizer for each language.** English keeps `EnglishTextNormalizer`.
-  Other languages get Whisper's `BasicTextNormalizer` without diacritic
-  stripping (lowercase, punctuation removed, letters such as й and ё kept).
-  Spelled-out numbers are not joined into digits outside English, so a
-  number said as words counts as a mistake. Accept this for now and record
-  it as a known limit.
-- **The export reads each dictation's `language`** (see PR 2) and trains on
-  only one: `fennec-train <base> <export> --language bg`. It defaults to
-  `en`, and a dictation in another language is skipped and counted.
-- **The adapter's and the package's manifests record the language.**
+- **Each base lists the languages it hears** (`models.py`), as above.
+  Unspaced languages are excluded.
+- **A language parameter runs through training and scoring:** Whisper's
+  prefix tokens, Voxtral's transcription request, and base, dev and
+  held-out scoring.
+- **A multilingual aligner for long takes, under a permissive licence.**
+  - Candidates: Whisper itself (MIT), aligning the known text with
+    cross-attention timestamps as stable-ts's `align` does (MIT), which
+    covers every language Whisper hears with no second model.
+  - Or a CTC model per language, under Apache-2.0, with its model card's
+    licence and a pinned revision checked before it is used.
+  - Chosen on real long takes in a language other than English. English
+    keeps today's aligner unless the new one does as well on the English
+    proofs.
+  - Text in more than one script is aligned word by word, never with words
+    skipped. A take that can't be aligned completely is left out and
+    counted, never cut.
+- **A normalizer for each language.**
+  - English keeps `EnglishTextNormalizer`.
+  - Every other language: NFC first, then Whisper's
+    `BasicTextNormalizer(preserve_marks=True)`. It lowercases and removes
+    punctuation but keeps letters and combining marks. Checked on
+    2026-12-15: й, č and Hindi vowel signs survive. Without
+    `preserve_marks`, की becomes क.
+  - Outside English, spelled-out numbers are not turned into digits, so a
+    number said as words counts as a mistake. Recorded as a known limit.
+  - The same normalizer is used for WER, the split's text hash and finding
+    near-duplicates.
 - **Tests:**
-  - a Cyrillic take over 30 seconds splits;
-  - normalization keeps й;
-  - a language the base doesn't hear is refused;
-  - the `/dataset` contract accepts `bg`.
+  - with a synthetic export in two scripts, a take over 30 s in another
+    script splits;
+  - a mixed-script take is never misassigned;
+  - normalizing keeps diacritics and marks, composed and decomposed;
+  - an unspaced language is refused.
 
 ### PR 2: Formats, export and package (app + trainer)
 
 Owned spec: `fennec-mac/docs/spec.md` › Exchange with fennec-trainer.
 
 - **Training export, format 2:**
-  - each dictation has `language` (an ISO 639-1 code);
-  - Mixed dictations are not exported;
-  - Export for training… exports every language the speaker trains in, and
-    the trainer picks one with `--language`.
-
-  The trainer reads both format 1 (all `en`) and format 2.
-- **Model package, format 2:** adds `"language": "bg"`.
-  - The app imports format 1 as `en`.
-  - The app's catalog entry for a speaker's model gets `languages: [its
-    language]`, so `hears(_:)` already sends it only that language's
-    dictations.
-  - It needs a base that hears that language, and the app refuses a package
-    whose base's catalog entry doesn't.
+  - each dictation has `language`; older `respeaks` clips inherit their
+    parent's;
+  - every language that can be trained is exported, and Mixed dictations
+    are not;
+  - the trainer reads format 1 as all English, and format 2.
+- **`fennec-train <base> <export> --name NAME [--language xx]`.**
+  - It defaults to `en`.
+  - Other languages' dictations are filtered out before splitting or
+    uploading, and counted.
+  - A language the base doesn't hear is refused.
+  - The language is part of an adapter's identity: resuming refuses an
+    adapter of another language, and adapters from before this count as
+    English.
+- **Model package, format 2,** adds `language`. Older apps keep working:
+  - An English package is still written as format 1, exactly as today.
+  - Format 2 is written only for other languages, which need the new app
+    anyway.
+  - The app reads both, format 1 as English.
+- **The app imports a package for its language only:**
+  - The speaker's model's catalog entry gets `languages: [its language]`,
+    replacing today's English-only line in `Models.swift`.
+  - The app refuses a package whose base doesn't hear its language, or
+    whose language is unspaced.
+- **Held-out comparison in the model's language:**
+  - The app finds held-out dictations only among those in the model's
+    language.
+  - It keys its cache of slices by language and text.
+  - It runs the model in the recording's language; the English default on
+    that path goes.
 - **`TrainerSplit.swift` follows the trainer's split for every language,**
-  including the normalizer, with shared test vectors in both projects. This
-  lets a CLI-imported Bulgarian model find its held-out dictations. If the
-  rule can't be ported reliably for a script, that language's CLI models get
-  no held-out dictations: say so instead of guessing.
-- These are only the format changes, with no UI. The app still marks other
-  languages as For training later until PR 4.
+  with the new normalizer and test vectors shared by both projects in
+  several scripts. A text the port can't handle exactly gets no held-out
+  rule, and the model is left without held-out dictations from it, rather
+  than guessing.
+- **Tests:**
+  - export round trip with two languages;
+  - resume refused across languages;
+  - an English and an other-language package installed side by side, each
+    compared only on its own language's held-out dictations.
 
-### PR 3: Server, a session in any language the trainer trains
+### PR 3: Trainer and server, training a session's language
 
-Owned spec: `fennec-server/docs/spec.md`.
+Owned docs: `fennec-trainer/docs/fine-tuning.md` › The server interface,
+and `fennec-server/docs/spec.md` › Training. The trainer's interface gets a
+new format number, and the fake trainer and both projects change together.
 
-- **`trainsLanguage` asks the trainer which languages each base hears,** or
-  reads the list once from `/v1/health`, so the server never keeps its own
-  copy.
-  - Go offers only the bases that hear the session's language.
-  - Voxtral is hidden for Bulgarian unless the check in Where things stand
-    shows it hears it.
-- **The dataset body sends the session's language** instead of `en`.
-- **The page:**
-  - The Train tab names the language ("Train a Bulgarian model").
-  - The other-language filter already works for any language.
-- **The model it hands to the app** carries the package's language
-  (format 2).
-- **The trainer API's format number:** does the base list in health, or the
-  refusal codes, change the contract? Decide in this PR and bump it if so.
+- **Trainer:**
+  - `GET /v1/health` also returns the bases and the languages each hears.
+  - `PUT .../dataset` checks the language against the languages any base
+    hears, and stores it in the frozen dataset and `takes.json`.
+  - `PUT /v1/runs` refuses a base that doesn't hear the dataset's language
+    before any GPU starts.
+- **Server:**
+  - An action reads the trainer's bases and languages when the trainer is
+    deployed or connected, and stores them, so Go (a mutation) checks them
+    in its transaction.
+  - Go offers and accepts only the bases that hear the session's language,
+    before reserving money.
+  - The dataset body sends the session's language.
+  - Run names include the language (`whisper bg v1`), so names never clash
+    between languages.
+  - The Train tab names the language.
+- **Server review page:**
+  - Words include combining marks (`\p{M}`), and text is NFC-normalized
+    for comparing. Offsets stay those of the original text, so marks land
+    on the right letters.
+  - A language missing from the script table gets no other-language flag,
+    instead of being assumed Latin. The table gains the catalog's other
+    non-Latin languages (Tajik among them).
+- **The app–server API stays format 1:** it already carries the session's
+  language, and passes the package through without reading it.
+- **Tests:**
+  - a session in another language trains end to end against the fake
+    trainer;
+  - an unsupported base or language is refused at Go, `/dataset` and
+    `/runs`;
+  - composed and decomposed text marks the same word.
 
-### PR 4: App, one session and one model per language
+### PR 4: App, every language trains and scores on its own
 
 Owned spec: `fennec-mac/docs/spec.md`.
 
-- **Use:** a dictation in a language the trainer trains is For training, not
-  For training later. Mixed stays For training later.
+- **Use:** a dictation in a language that can be trained is For training.
+  Mixed, and a language no base hears, stay For training later.
+- **What trains and what scores are separate, and scores are per
+  language:**
+  - Models' table for each language gets that language's dictation scores
+    and its own model, marked Yours. Use turns it on for that language only.
+  - Combining's `dictation_wer` hints and consensus's tie-break use scores
+    in the dictation's language.
+  - Words you had to fix and Dictations' figures follow each dictation's
+    language.
+  - Tune on past dictations opens to any language that can be trained, using
+    only that language's dictations, asked in that language.
+  - Suggestions are worked out per language: the newest model, the minutes
+    since it, and when to retrain.
+  - Home stays English for now; a Home for each language is a later design.
 - **Training page:**
-  - With more than one language, the server card and Export pick a
-    **Language** (the speaker's languages that have dictations For
-    training, English first).
-  - "Start training on your server" sends that language's dictations only,
-    as a session in that language. The server holds one session at a time,
-    so a second language waits until the first is finished, as today.
-- **Models:**
-  - The speaker's own model appears only in its language's table, marked
-    Yours.
-  - It is scored only on held-out dictations in its language.
-  - Use turns it on for that language only.
+  - With more than one language that can be trained, the server card has a
+    **Language** pop-up (English first). Start sends only that language's
+    dictations, as a session in that language.
+  - The language is stored with the session's `client_id` before uploads,
+    reused on every retry, and checked against the session and the
+    packages the server returns.
+  - A second language waits until the first session has been collected and
+    deleted, and the card says so.
+  - Export for training… doesn't change: one export, every language.
 - **The spec's Languages section:**
-  - "Local models and the speaker's own are shared by every language"
-    becomes local models only.
-  - The "English only for now" bullet goes.
-- **Acceptance criteria and a live check:**
-  - train a Bulgarian model on the owner's Bulgarian dictations, through the
-    server and through the CLI;
-  - import it;
-  - confirm it runs only on Bulgarian dictations;
-  - compare its held-out WER with the cloud models in the Bulgarian table.
+  - "the speaker's own are shared by every language" becomes local models
+    only;
+  - the "English only for now" bullet is replaced by the rules above.
+- **Tests:**
+  - a dictation in one language never reaches another's scores, Tune batch,
+    estimate, hints or suggestion;
+  - a server session in another language survives a lost reply.
+- **Acceptance criteria and a live check** with the owner's voice in a
+  second language (Bulgarian):
+  - train through the server and through the command line;
+  - import;
+  - confirm the model runs only on that language;
+  - compare its held-out WER with the cloud models in that language's table.
 
-  This changes how Fennec hears the owner's voice, so it needs live evidence
-  with that voice.
+## Order
 
-## Order and size
-
-PR 0 first, so Bulgarian speech can be collected while the rest is built.
-PR 1 can be tested on its own with a hand-made Bulgarian export. PR 2 is
-needed by both PR 3 and PR 4. PR 3 and PR 4 can then run in parallel.
-
-Before PR 1, a short spike in `local-wip/`:
-
-- run the candidate aligners on 5–10 real Bulgarian takes over 30 s;
-- score whisper-large-v3 and turbo zero-shot on the owner's Bulgarian
-  dictations, to choose the default base for Bulgarian.
-
-## Decided
-
-- **One language per model** (2026-12-15, above).
-- **No non-commercial licences** (2026-12-15): every model and tool the
-  trainer uses is MIT, Apache-2.0, BSD or similar, weights included.
-- **Training sentences in every language** (2026-12-15), written by the
-  combining LLM as the voice test's phrases are (PR 0).
+1. **PR 0 first,** so speech in new languages can be collected while the
+   rest is built.
+2. **Spike** in `local-wip/`, using recordings that stay outside the
+   repository:
+   - record at least 5–10 takes over 30 seconds in Bulgarian;
+   - run the aligner candidates on them;
+   - score whisper-large-v3 and large-v3-turbo zero-shot on the owner's
+     dictations in that language, to pick its default base. A published
+     Bulgarian benchmark gives stock turbo 17.2% WER
+     (sakelariev/bg-parliament-asr-bench).
+3. **PR 1,** after the spike.
+4. **PR 2** and **PR 3,** both after PR 1; they don't depend on each other.
+5. **PR 4,** after PR 2 and PR 3.
 
 ## Open questions
 
-1. **How much Bulgarian is enough?** This Mac on 2026-12-15 had:
-   - 12 approved Bulgarian dictations For training (2.9 min), plus 33 left
-     out (5.0 min), none over 30 s;
+1. **How much speech in a language is enough?** This Mac on 2026-12-15 had:
+   - 12 approved Bulgarian dictations For training (2.9 min) and 33 left out
+     (5.0 min), none over 30 s;
    - 992 English dictations (7.1 h).
 
-   PR 0's 160 sentences add about 30 minutes. Is the minimum the same as
-   English's?
+   PR 0 adds about 30 minutes per round. The held-out comparison also needs
+   enough ordinary dictations, not training speech, in the language. Is the
+   minimum the same as English's?
 2. **Mixed dictations:** is a later experiment (one model on a mix) worth
    tracking in the roadmap?
