@@ -140,8 +140,8 @@ import Testing
     let catalog = try Models.bundled()
     // Bulgarian is heard by Whisper; Japanese is written without spaces; Klingon is heard by none.
     #expect(Language.trainable(["en", "bg", "ja", "tlh", "de"], catalog: catalog) == ["en", "bg", "de"])
-    // Norwegian Bokmål, nb in some catalogs, is no to Whisper: it can be trained too.
-    #expect(Language.trainable(["en", "nb"], catalog: catalog) == ["en", "nb"])
+    // Norwegian Bokmål and Javanese, nb and jv in some catalogs, are no and jw to Whisper: they can be trained too.
+    #expect(Language.trainable(["en", "nb", "jv"], catalog: catalog) == ["en", "nb", "jv"])
     #expect(Language.trainable(["en", "bg"], catalog: catalog.filter { !Language.trainingBases.contains($0.id) }) == ["en"])
 }
 

@@ -14,13 +14,20 @@ public enum TrainerSlice: String, Sendable {
     /// whose categories, decompositions and case don't move between the Unicode versions Python and macOS run (ASCII,
     /// Latin-1, Latin Extended-A and -B, combining diacritics, General Punctuation, €). Nil for anything else.
     ///
-    /// Another language's: every scalar assigned by Unicode 6.3, older than any version Python or macOS runs, whose
-    /// properties the two agree on, and in the Basic Multilingual Plane: Foundation composes a character above U+FFFF and
-    /// a mark as if it were its lower 16 bits.
+    /// Another language's: every scalar assigned by Unicode 6.3, older than any version Python or macOS runs, and none
+    /// where the two were found to differ: above U+FFFF (Foundation composes such a character and a mark as if it were its
+    /// lower 16 bits), private use, the Hangul jamo Foundation composes where Python doesn't (archaic ones such as
+    /// U+1113 U+1164; precomposed syllables are fine), and a Σ beside anything outside Latin-1 and Greek, whose final form
+    /// hangs on case properties the two read differently (U+0295 is lowercase to Python, uncased to Swift). A text it
+    /// leaves out gets no held-out rule: never a wrong slice.
     public static func of(_ text: String, language: String = Language.english) -> TrainerSlice? {
         if language != Language.english {
-            return text.unicodeScalars.allSatisfy { $0.value <= 0xFFFF && $0.properties.age.map { ($0.major, $0.minor) <= (6, 3) } ?? false }
-                ? TrainerSlice(text: text, language: language) : nil
+            let scalars = text.unicodeScalars, sigma = scalars.contains("\u{3A3}")
+            return scalars.allSatisfy { c in
+                c.value <= 0xFFFF && c.properties.generalCategory != .privateUse && !jamo.contains { $0.contains(c.value) }
+                    && (!sigma || c.value <= 0xFF || greek.contains { $0.contains(c.value) })
+                    && c.properties.age.map { ($0.major, $0.minor) <= (6, 3) } ?? false
+            } ? TrainerSlice(text: text, language: language) : nil
         }
         return text.unicodeScalars.allSatisfy { c in stable.contains { $0.contains(c.value) } } ? TrainerSlice(text: text) : nil
     }
@@ -32,6 +39,8 @@ public enum TrainerSlice: String, Sendable {
         let string = String(decoding: key, as: UTF8.self), parts = string.split(separator: "\u{0}", maxSplits: 1, omittingEmptySubsequences: false)
         return parts.count == 2 ? of(String(parts[1]), language: String(parts[0])) : nil
     }
+    private static let jamo: [ClosedRange<UInt32>] = [0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xD7B0...0xD7FF]
+    private static let greek: [ClosedRange<UInt32>] = [0x300...0x3FF, 0x1F00...0x1FFF] // with the combining diacritics
     private static let stable: [ClosedRange<UInt32>] = [0...0x24F, 0x300...0x36F, 0x2000...0x2064, 0x2066...0x206F, 0x20AC...0x20AC]
     public init(text: String, language: String = Language.english) {
         let digest = Array(SHA256.hash(data: Data(TrainerText.normalize(text, language: language).utf8)))
@@ -52,7 +61,8 @@ public enum TrainerSlice: String, Sendable {
 public enum TrainerText {
     public static func normalize(_ text: String, language: String = Language.english) -> String {
         let composed = language == Language.english ? text : text.precomposedStringWithCanonicalMapping
-        let text = sub(camel, composed.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " "), " ")
+        // Parentheses to spaces scalar by scalar, as Python does: a parenthesis carrying a mark is still one.
+        let text = sub(camel, String(String.UnicodeScalarView(composed.unicodeScalars.map { $0 == "(" || $0 == ")" ? " " : $0 })), " ")
         return split(language == Language.english ? english(text) : basic(text)).joined(separator: " ")
     }
 

@@ -1453,7 +1453,9 @@ final is no newer than it, never fixed on a Fennec server's page, and every
 text of which (each final, and any web guess) the rule puts in held-out,
 each made only of characters every Unicode version agrees on (in English:
 Latin, combining accents, general punctuation, €; in another language: any
-assigned by Unicode 6.3 below U+FFFF, which Foundation composes as Python does); English texts are told apart by their bytes, as the
+assigned by Unicode 6.3 below U+FFFF, not private use, no Hangul jamo, and
+a Σ only beside Latin-1 and Greek, where Foundation and Python were found to
+agree); English texts are told apart by their bytes, as the
 trainer hashes them (NFC and NFD differ), another language's after composing
 them, as the trainer does. Texts are sliced off
 the main actor before a comparison, and the result is kept until anything

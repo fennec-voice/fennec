@@ -163,7 +163,9 @@ OTHER_SLICE_VECTORS = [
     ("bg", "Здравей, свят!", "здравей свят", "train"),
     ("bg", "Добро утро.", "добро утро", "dev"),
     ("cs", "Čeština je hezká.", "čeština je hezká", "heldout"),
-    ("ko", "ㄱㅏ ㅎㅏ", "가 하", "train"),  # compatibility jamo, composed by NFKC
+    ("ko", "안녕하세요, 세계!", "안녕하세요 세계", "train"),  # syllables taken apart and composed again by NFKC
+    ("el", "Καλημέρα, ΚΟΣΜΟΣ!", "καλημέρα κοσμος", "train"),  # a final Σ
+    ("fr", "Déjà vu (\u0301)\u0301", "déjà vu \u0301 \u0301", "train"),  # parentheses carrying a mark
     ("bg", "Нота\x00 текст", "нота\x00 текст", "dev"),
 ]
 
