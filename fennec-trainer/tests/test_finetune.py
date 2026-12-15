@@ -51,6 +51,13 @@ def test_another_languages_long_takes_are_left_out_never_cut(monkeypatch):
     assert rows == [short] and pieces == {} and left_out == 1
 
 
+def test_a_language_the_base_doesnt_hear_is_refused_before_any_download(monkeypatch, tmp_path):
+    (tmp_path / "takes.json").write_text('{"language": "bg", "train": [], "dev": [], "heldout": [], "skipped": {}}')
+    monkeypatch.setattr(finetune, "ensure_base", lambda *a: pytest.fail("the base was downloaded"))
+    with pytest.raises(ValueError, match="can't be trained in 'bg'"):
+        finetune.train("voxtral-mini-3b", "v1", tmp_path)
+
+
 def test_voxtral_learns_the_text_after_its_transcription_request():
     torch = pytest.importorskip("torch")
     from transformers import BatchFeature

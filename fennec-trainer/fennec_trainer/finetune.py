@@ -181,7 +181,7 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     entry = models.BASES[base]
     family = entry["family"]
     selection = json.loads((data / "takes.json").read_text())
-    language = selection.get("language", "en")  # takes.json written before languages is English
+    language = selection.get("language", "en")  # a takes.json without a language is English
     models.check_language(base, language)
     progress("base")
     revision = ensure_base(base, progress)  # first, so the step list's order is the work's: a first run downloads GB here

@@ -26,8 +26,9 @@ _basic_normalizer = BasicTextNormalizer(preserve_marks=True)
 
 def normalize(text: str, language: str = "en") -> str:
     """Whisper's English text normalizer, or for any other language its basic
-    one on the composed (NFC) text, plus splitting camelCase identifiers into
-    words. Outside English, numbers said as words aren't turned into digits.
+    one, plus splitting camelCase identifiers into words. Outside English, the
+    text is composed (NFC) first, so a decomposed letter (E + ◌́) splits no
+    word, and numbers said as words aren't turned into digits.
 
     `EnglishTextNormalizer` (the `whisper-normalizer` package, same one the
     Open ASR Leaderboard uses) lowercases, strips punctuation, joins spelled-
@@ -37,7 +38,9 @@ def normalize(text: str, language: str = "en") -> str:
     """
     # Whisper's normalizer deletes anything in parentheses (meant for "(laughs)"
     # annotations), which would drop real words like "(a) roll back".
+    if language != "en":
+        text = unicodedata.normalize("NFC", text)
     text = _CAMEL_BOUNDARY_RE.sub(" ", text.replace("(", " ").replace(")", " "))
     if language != "en":
-        return " ".join(_basic_normalizer(unicodedata.normalize("NFC", text)).split())
+        return " ".join(_basic_normalizer(text).split())
     return " ".join(_english_normalizer(text).split())

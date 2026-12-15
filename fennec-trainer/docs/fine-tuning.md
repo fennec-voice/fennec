@@ -58,7 +58,7 @@ LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: 
   big-endian over 2^64, dev below `DEV_SHARE`, held-out below `DEV_SHARE +
   HELDOUT_SHARE`) is mirrored by the Fennec app (fennec-mac's
   `TrainerSplit.swift`, Whisper's English normalizer ported with it), which
-  works out a model's held-out dictations by it when no server listed them,
+  works out an English model's held-out dictations by it when no server listed them,
   conservatively (only on texts of Latin characters, general punctuation
   and €, whose every version it holds out).
   Changing the rule, the normalizer or its `whisper-normalizer` version needs
@@ -70,7 +70,8 @@ LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: 
   Whisper's basic normalizer with `preserve_marks`: lowercase, no punctuation,
   but every letter's diacritics and marks kept (й, č, Hindi vowel signs), so a
   й/и mistake still counts. Outside English, a number said as words isn't
-  turned into digits and counts as a mistake. Both strip parentheses first
+  turned into digits and counts as a mistake, and an apostrophe written as
+  `'` splits a word that `ʼ` (a letter) keeps whole. Both strip parentheses first
   and split camelCase words. The same normalizer scores WER, hashes the
   split and finds near-duplicates.
 - **Near-duplicates:** a training take whose normalized text is 0.8 or more

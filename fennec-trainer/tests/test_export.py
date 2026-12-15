@@ -133,6 +133,25 @@ def test_another_language_keeps_its_letters_marks_and_diacritics_when_normalized
     assert evaluate.normalize("की बात", "hi") == "की बात"
     assert evaluate.normalize("Ελληνικά (ά)", "el") == "ελληνικά ά"
     assert evaluate.normalize("Здравей", "en") == "здравеи"  # English's normalizer strips them
+    # A decomposed capital is composed before camelCase splitting, so it splits no word.
+    assert evaluate.normalize(unicodedata.normalize("NFD", "autoÉcole"), "fr") == evaluate.normalize("autoÉcole", "fr") == "autoécole"
+
+
+# Another language's slices, pinned like English's: a later export must never move a take.
+OTHER_SLICE_VECTORS = [
+    ("fr", "Déjà vu.", "déjà vu", "heldout"),  # English's normalizer puts it in train
+    ("fr", "Où est la gare ?", "où est la gare", "train"),  # and this in held-out
+    ("hi", "की बात है", "की बात है", "train"),  # and this in dev
+    ("bg", "Здравей, свят!", "здравей свят", "train"),
+    ("bg", "Добро утро.", "добро утро", "dev"),
+    ("cs", "Čeština je hezká.", "čeština je hezká", "heldout"),
+]
+
+
+@pytest.mark.parametrize("language, text, normalized, slice_", OTHER_SLICE_VECTORS)
+def test_another_languages_slice_is_pinned(language, text, normalized, slice_):
+    assert evaluate.normalize(text, language) == normalized
+    assert export._slice(text, language) == slice_
 
 
 def test_another_languages_takes_are_split_by_their_own_normalized_text():

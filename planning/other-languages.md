@@ -219,7 +219,7 @@ changes; the public pieces come in PRs 2 and 3.
   held-out scoring.
 - **No aligner outside English for now** (decided 2026-12-15, after the
   first Bulgarian session had only two takes over 30 s). In any other
-  language, every training take over 30 seconds is left out and counted
+  language, every Whisper training take over 30 seconds is left out and counted
   under `long_unsplittable`, never cut. A permissive multilingual aligner
   (Whisper's own timestamps as stable-ts's `align` does, MIT; or an
   Apache-2.0 CTC model per language) comes once there are enough long takes
@@ -236,7 +236,8 @@ changes; the public pieces come in PRs 2 and 3.
   - The same normalizer is used for WER, the split's text hash and finding
     near-duplicates.
 - **Tests:**
-  - another language's long takes are left out and counted, never cut;
+  - another language's long Whisper takes are left out and counted, never
+    cut (Voxtral trains on long takes whole, as in English);
   - the take's language reaches Whisper's and Voxtral's requests;
   - normalizing keeps diacritics and marks, composed and decomposed;
   - an unspaced language is refused.
