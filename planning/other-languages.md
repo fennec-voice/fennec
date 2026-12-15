@@ -334,6 +334,10 @@ Owned spec: `fennec-mac/docs/spec.md`.
   rule, and the model is left without held-out dictations from it, rather
   than guessing. (Moved from PR 2: until this PR only English dictations
   score, so another language's split has nothing to find.)
+- **Language codes that differ between lists.** Some cloud models list
+  Norwegian Bokmål as `nb` and Javanese as `jv`, where Whisper (and so the
+  trainer and the server) says `no` and `jw`. A dictation's code is matched
+  to the trainer's in one place, so these languages can be trained too.
 - **Use:** a dictation in a language that can be trained is For training.
   Mixed, and a language no base hears, stay For training later.
 - **What trains and what scores are separate, and scores are per

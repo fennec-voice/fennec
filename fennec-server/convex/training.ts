@@ -30,6 +30,7 @@ import {
   type Base,
   basesFor,
   costCents,
+  languageCode,
   currentSession,
   estimateSeconds,
   fail,
@@ -119,7 +120,7 @@ export const go = mutation({
     for (const [i, base] of (chosen as Base[]).entries()) {
       // The trainer refuses a base and name twice in a session, so each try gets the next name. Another
       // language's names it (bg-v1), so its models never read as English's ones.
-      const code = s.language.split("-")[0];
+      const code = languageCode(s.language);
       const named = (k: number) => (code === "en" ? `v${k}` : `${code}-v${k}`);
       let n = earlier.filter((r) => r.base === base).length + 1;
       while (earlier.some((r) => r.base === base && r.name === named(n))) n++;
@@ -373,8 +374,8 @@ export const datasetPage = internalQuery({
       .withIndex("by_session_dataset_pushed", (q) => q.eq("sessionId", sessionId).eq("inDataset", true))
       .paginate({ cursor, numItems: 500 });
     const takes = page.page.map((t) => ({ id: t.appId, text: t.datasetText ?? "", sha256: t.audioSha256 }));
-    const s = await ctx.db.get(sessionId);
-    return { takes, language: (s?.language ?? "en").split("-")[0], cursor: page.isDone ? null : page.continueCursor };
+    const s = (await ctx.db.get(sessionId)) ?? notFound("session"); // never a language guessed for a dataset
+    return { takes, language: languageCode(s.language), cursor: page.isDone ? null : page.continueCursor };
   },
 });
 

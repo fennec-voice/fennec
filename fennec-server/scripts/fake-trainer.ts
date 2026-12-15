@@ -22,12 +22,17 @@ const MAX_JSON_BYTES = 64 * 2 ** 20;
 const MAX_TEXT = 20000;
 const LINK_SECONDS = 15 * 60;
 const BASES = ["whisper-large-v3-turbo", "whisper-large-v3", "voxtral-mini-3b"];
-// Roughly the real one's languages: Whisper hears any code here but those written without spaces;
-// Voxtral Mini its model card's eight.
+// The real one's languages (models.BASES): Whisper's tokenizer's and Voxtral Mini's model card's eight,
+// never one written without spaces.
+const WHISPER_LANGUAGES = (
+  "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml " +
+  "cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am " +
+  "yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue"
+).split(" ");
 const UNSPACED = ["ja", "zh", "th", "lo", "km", "my", "bo", "yue"];
 const hears = (base: string, language: unknown) =>
-  typeof language === "string" && /^[a-z]{2,3}$/.test(language) && !UNSPACED.includes(language) &&
-  (base.startsWith("whisper") || ["en", "es", "fr", "pt", "hi", "de", "nl", "it"].includes(language));
+  typeof language === "string" && !UNSPACED.includes(language) &&
+  (base.startsWith("whisper") ? WHISPER_LANGUAGES : ["en", "es", "fr", "pt", "hi", "de", "nl", "it"]).includes(language);
 const BASE_BYTES = 1_617_000_000; // about Whisper large-v3-turbo's files, downloaded on a first run
 
 export type Knobs = {

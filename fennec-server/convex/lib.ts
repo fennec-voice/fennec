@@ -45,9 +45,11 @@ export const BASES = Object.keys(BASE_INFO) as Base[];
 export const isBase = (b: string): b is Base => b in BASE_INFO;
 // Written without spaces between words: word error rate can't score them, so no model is trained in them.
 const UNSPACED = ["ja", "zh", "th", "lo", "km", "my", "bo", "yue"];
+/** A session's language without its region: "en" for "en-GB". */
+export const languageCode = (language: string) => language.split("-")[0];
 /** The bases that train in a session's language (its code, without a region): one model per language. */
 export const basesFor = (language: string): Base[] => {
-  const code = language.split("-")[0];
+  const code = languageCode(language);
   return UNSPACED.includes(code) ? [] : BASES.filter((b) => (BASE_INFO[b].languages as readonly string[]).includes(code));
 };
 const SETUP_SECONDS = 300; // loading the base, scoring before and after, packaging

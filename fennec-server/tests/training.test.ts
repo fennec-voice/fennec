@@ -388,6 +388,9 @@ test("a session in another language trains on the bases that hear it, with names
   expect(overview?.blocked).toBeNull();
   expect(overview?.bases.map((b) => b.base)).toEqual([TURBO, "whisper-large-v3"]); // Voxtral Mini doesn't hear Bulgarian
   await expect(go(t, a.token, ["voxtral-mini-3b"])).rejects.toThrow(/doesn't train in this session's language/);
+  await expect(go(t, a.token, [TURBO, "voxtral-mini-3b"])).rejects.toThrow(/doesn't train in this session's language/);
+  expect(await spend(t)).toEqual([]); // refused whole: nothing reserved
+  expect(await runs(t)).toEqual([]);
   await go(t, a.token);
   await settle(t);
   expect(trainer.datasets.get(sid)?.language).toBe("bg");

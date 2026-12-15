@@ -16,7 +16,7 @@ import pytest
 import soundfile as sf
 from starlette.testclient import TestClient
 
-from fennec_trainer import export, server
+from fennec_trainer import export, models, server
 
 from .conftest import FakeVolume, distinct_texts
 
@@ -221,6 +221,13 @@ def test_another_languages_dataset_trains_only_on_a_base_that_hears_it(client, f
     r = client.put("/v1/runs/r1", json={**RUN, "base": "voxtral-mini-3b"}, headers=AUTH)
     assert (r.status_code, r.json()["error"]["code"]) == (400, "unsupported_language") and not fake.spawned
     assert client.put("/v1/runs/r2", json=RUN, headers=AUTH).json()["state"] == "queued" and len(fake.spawned) == 1
+
+
+def test_a_dataset_frozen_before_languages_is_english_for_every_base(client, fake):
+    assert client.put("/v1/sessions/s1/dataset", json=session(client), headers=AUTH).status_code == 200
+    del fake.runs["dataset:s1"]["language"]
+    for i, base in enumerate(models.BASES):
+        assert client.put(f"/v1/runs/r{i}", json={**RUN, "base": base}, headers=AUTH).json()["state"] == "queued"
 
 
 def test_the_same_start_twice_at_once_answers_the_run_not_name_taken(client, fake, monkeypatch):
