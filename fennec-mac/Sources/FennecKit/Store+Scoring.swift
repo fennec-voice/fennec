@@ -175,7 +175,7 @@ extension Store {
     public func addSlices(_ new: [Data: TrainerSlice?]) { slices.merge(new) { $1 } }
 
     private func heldoutTakes(since: [String: String], among scored: () throws -> [Recording]) throws -> [String: Set<String>] {
-        let key = "\(changes) \(slices.count) \(trainable.sorted()) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        let key = "\(changes) \(slices.count) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
         if let cache = heldoutCache, cache.key == key { return cache.held }
         let listed = try heldoutTakes()
         var held = listed.filter { since[$0.key] != nil }, unsliced = Set<Data>()

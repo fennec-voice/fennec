@@ -43,7 +43,7 @@ public struct Recording: Identifiable, Sendable {
     public var language = Language.english
     /// Whether a model can be trained in its language (`Store.trainable`); English when it was never asked.
     public var trainable: Bool?
-    var inTrainableLanguage: Bool { trainable ?? (language == Language.english) }
+    public var inTrainableLanguage: Bool { trainable ?? (language == Language.english) }
     /// Whether Dictations shows it for `filter` and `search`: in its text or the app it went to, ignoring case.
     public func matches(_ filter: DictationFilter, search: String) -> Bool {
         switch filter {

@@ -244,9 +244,9 @@ struct ModelsView: View {
             }
         }.id(model.id)
     }
-    /// On the speaker's dictations in the language; for one they don't score, in its newest tune that compared the model.
+    /// On the speaker's dictations in the language; without them, in its newest tune that compared the model.
     private func speed(_ model: Model, score: Score?) -> Double? {
-        scored ? score?.median : tunes.lazy.compactMap { $0.standing?.rows[model.id]?.median }.first
+        (scored ? score?.median : nil) ?? tunes.lazy.compactMap { $0.standing?.rows[model.id]?.median }.first
     }
     private func nameCell(_ model: Model) -> some View {
         VStack(alignment: .leading, spacing: 1) {

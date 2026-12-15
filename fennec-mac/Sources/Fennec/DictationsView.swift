@@ -442,7 +442,7 @@ struct DictationSheet: View {
         HStack(spacing: Spacing.s) {
             if take.finalText != nil, take.toCheck == nil {
                 Toggle(take.trainingName, isOn: Binding(get: { (use ?? take.use) == .training }, set: { let new: Use = $0 ? .training : .leftOut; use = new == take.use ? nil : new }))
-                    .toggleStyle(.checkbox).help(take.trainable == true ? "For training: trained on, and scores the models. Left out: kept here, never trained on or scored."
+                    .toggleStyle(.checkbox).help(take.inTrainableLanguage ? "For training: trained on, and scores the models. Left out: kept here, never trained on or scored."
                                                  : "For training later: kept, and trained on once a model can be trained in this language. Left out: kept here, never trained on or scored.")
             }
             Spacer()

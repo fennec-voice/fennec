@@ -648,8 +648,8 @@ table.
   title in its help), with the words heard right it gave each model
   (semibold in its top 4, "—" when it didn't compare it; "No tunes yet"
   before one finishes), Speed (on the speaker's dictations in the language,
-  over all time, for a language a model can be trained in; otherwise in its
-  newest tune that compared the model),
+  over all time, for a language a model can be trained in; until they score,
+  or for another, in its newest tune that compared the model),
   and Per minute (or **Download · 3.1 GB**, or **Cancel** while
   downloading). A window too narrow for every tune's column scrolls
   sideways.

@@ -476,12 +476,11 @@ final class Dictation: ObservableObject {
     /// first, if it has none yet (training speech is never heard by a model, so nothing made it), so fennec-trainer never
     /// skips one for want of it.
     func export(to url: URL) async throws {
-        let languages = Language.trainable(self.languages, catalog: models.catalog)
         // Asked of the store again after each pass, so a take kept meanwhile is never exported without it.
-        while case let missing = try store.recordings().filter({ take in try languages.contains(where: take.forTraining) && store.latestProcessed(take.id) == nil }), !missing.isEmpty {
+        while case let missing = try store.recordings().filter({ try $0.trains && store.latestProcessed($0.id) == nil }), !missing.isEmpty {
             for take in missing { _ = try await prepare(take) }
         }
-        try store.export(to: url, languages: languages)
+        try store.export(to: url, languages: Array(store.trainable))
     }
     /// A Stop sends nothing more; the requests already sent are saved.
     private func backfillTake(_ input: BatchInput) async throws {

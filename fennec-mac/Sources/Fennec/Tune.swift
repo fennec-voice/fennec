@@ -89,9 +89,9 @@ final class Tune: ObservableObject {
     /// running is paused first.
     func resume(_ id: String) {
         guard id != tuneID, let items = try? dictation.store.tuneItems(id), let tune = try? dictation.store.tune(id) else { return }
-        reset()
+        language = tune.language; reset() // its own language's dictations, before what it compared is found among them
         let byID = Dictionary(uniqueKeysWithValues: usable.map { ($0.id, $0) })
-        tuneID = tune.id; running = tune.models; language = tune.language; compared = items.compactMap { byID[$0] }; from = min(tune.from, compared.count); recorded = Set(items)
+        tuneID = tune.id; running = tune.models; compared = items.compactMap { byID[$0] }; from = min(tune.from, compared.count); recorded = Set(items)
         if let original = tune.rerunOf { again = ((try? dictation.store.tuneItems(original)) ?? [], tune.answersAfter) }
         load()
     }

@@ -678,6 +678,11 @@ import Testing
     #expect(tune.usable.map(\.id) == [bulgarian.id] && tune.models.map(\.id) == ["A"])
     tune.startNew()
     #expect(tune.usable.map(\.id) == [english.id])
+    // A paused Bulgarian tune resumes in Bulgarian with what it compared, whatever language the engine was on.
+    let paused = try app.store.createTune(language: "bg", source: .dictations, models: ["A"])
+    try app.store.addTuneItem(paused, recording: bulgarian.id)
+    let resumed = Tune(dictation: app, defaults: defaults)
+    #expect(resumed.language == "bg" && resumed.tuneID == paused && resumed.compared.map(\.id) == [bulgarian.id])
     // Bulgarian removed in Settings: its dictations wait again.
     app.removeLanguage("bg")
     #expect(app.store.trainable == ["en"] && app.history.first { $0.id == bulgarian.id }?.trains == false)
