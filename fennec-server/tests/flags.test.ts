@@ -22,6 +22,17 @@ test("a decomposed letter stays in its word, at its own offsets, and compares as
   expect(second).toMatchObject({ norm: "свят", start: 9, end: 13 });
   // Composed in one, decomposed in the others: the same words, nothing disputed.
   expect(review(decomposed, ["здравей свят", "Здравей свят"]).score).toBe(0);
+  // Every model heard the same other word, one of them decomposed: still one word, so it gets a second look,
+  // and the disputed word after decomposed text keeps its offsets in the text as written.
+  const text = `${decomposed} кафе`;
+  const r = review(text, [`здравей свят край`, `${decomposed} ${"край".normalize("NFD")}`]);
+  expect(r.disputed.map((d) => [text.slice(d.start, d.end), d.heard.map((h) => h.models)])).toEqual([["кафе", [2]]]);
+  expect(secondLook(r)).toBe(true);
+});
+
+test("a mark alone, such as an emoji's variation selector, is no word", () => {
+  expect(words("I ❤️ tea").map((w) => w.text)).toEqual(["I", "tea"]);
+  expect(review("I ❤️ tea", ["I tea", "I tea"]).score).toBe(0);
 });
 
 test("align: substitutions, missing words and extra words", () => {

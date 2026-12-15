@@ -608,8 +608,10 @@ a session, only Settings.
   pile, finished (read-only, with Reopen). Under 1100 px the
   take opens over the table (↩) and Esc returns to the same row.
 - **Train** (`/train`; "Train in Bulgarian" for a session in another
-  language, which only the bases that train in it are offered for, or "No
-  base model trains in …" when none does): approved takes and minutes, when the takes were
+  language, which only the bases that train in it are offered for, with
+  Whisper large-v3 chosen at first instead of turbo, or "No base model trains
+  in …" when none does; there, long takes left out are explained as left out
+  in that language for now): approved takes and minutes, when the takes were
   fixed, how many have not arrived (Go waits for them) or not been looked
   at; the base models with their training time and cost (about, at most),
   At most for the choice, this month's spend and Go ⌘↩; over the limit, Go

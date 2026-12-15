@@ -155,7 +155,9 @@ export function Train({ token, session, go }: { token: string; session: Session;
   const o = useQuery(api.training.overview, { token });
   const goM = useMutation(api.training.go);
   const cancelM = useMutation(api.training.cancelRun);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(["whisper-large-v3-turbo"]));
+  // English starts on turbo; another language on large-v3, which heard the owner's Bulgarian far better
+  // before training (planning/other-languages.md).
+  const [picked, setPicked] = useState<Set<string>>(() => new Set([session.language.split("-")[0] === "en" ? "whisper-large-v3-turbo" : "whisper-large-v3"]));
   const [error, setError] = useState<string | null>(null);
   const [cancel, setCancel] = useState<Run | null>(null);
   const [retry, setRetry] = useState<Run | null>(null);
@@ -316,7 +318,11 @@ export function Train({ token, session, go }: { token: string; session: Session;
                           <div className="sub num">
                             {count(r.longLeftOut)} long {r.longLeftOut === 1 ? "take" : "takes"} left out
                             <Info label="About long takes left out">
-                              <p>Takes over 30 seconds are cut at pauses for training, and these had no pause where the text could be cut safely.</p>
+                              <p>
+                                {code === "en"
+                                  ? "Takes over 30 seconds are cut at pauses for training, and these had no pause where the text could be cut safely."
+                                  : `Takes over 30 seconds are left out of training in ${languageName} for now.`}
+                              </p>
                             </Info>
                           </div>
                         )}

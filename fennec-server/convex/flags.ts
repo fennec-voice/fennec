@@ -17,8 +17,9 @@ export const SECOND_LOOK_FROM = 2;
 
 export type Word = { text: string; norm: string; start: number; end: number };
 
-// Letters with their combining marks (a decomposed й is и and a breve), so a mark never splits a word.
-const WORD = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
+// Letters with their combining marks (a decomposed й is и and a breve), so a mark never splits a word;
+// a word starts with a letter or number, so a mark alone (an emoji's variation selector) is none.
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{N}][\p{L}\p{M}\p{N}]*)*/gu;
 
 /**
  * The words of a text, with their character offsets in the text as written and a form for comparing
@@ -79,7 +80,7 @@ export type Review = {
 };
 
 function tally(into: Map<string, Heard>, said: string) {
-  const key = said.toLowerCase();
+  const key = said.normalize("NFC").toLowerCase(); // composed or not, the same word heard
   const h = into.get(key);
   if (h) h.models++;
   else into.set(key, { text: said, models: 1 });
@@ -156,12 +157,12 @@ const LANGUAGE_SCRIPTS: Record<string, Script[]> = {
   sr: ["Cyrillic", "Latin"],
   el: ["Greek"],
   ar: ["Arabic"], fa: ["Arabic"], ur: ["Arabic"], ps: ["Arabic"], sd: ["Arabic"], ug: ["Arabic"],
-  ks: ["Arabic", "Devanagari"], ku: ["Latin", "Arabic"],
+  ks: ["Arabic", "Devanagari"], ku: ["Latin", "Arabic"], uz: ["Latin", "Cyrillic"],
   he: ["Hebrew"], yi: ["Hebrew"],
   zh: ["Han"], yue: ["Han"], ja: ["Han", "Hiragana", "Katakana"], ko: ["Hangul", "Han"],
   hi: ["Devanagari"], mr: ["Devanagari"], ne: ["Devanagari"], sa: ["Devanagari"],
   bn: ["Bengali"], as: ["Bengali"], ta: ["Tamil"], te: ["Telugu"], kn: ["Kannada"], ml: ["Malayalam"], gu: ["Gujarati"],
-  pa: ["Gurmukhi"], or: ["Oriya"], si: ["Sinhala"], my: ["Myanmar"], km: ["Khmer"], lo: ["Lao"], bo: ["Tibetan"],
+  pa: ["Gurmukhi", "Arabic"], or: ["Oriya"], si: ["Sinhala"], my: ["Myanmar"], km: ["Khmer"], lo: ["Lao"], bo: ["Tibetan"],
   am: ["Ethiopic"], dv: ["Thaana"],
   th: ["Thai"], ka: ["Georgian"], hy: ["Armenian"],
 };
