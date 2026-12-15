@@ -217,15 +217,16 @@ final class Models: ObservableObject {
             do {
                 guard (try directory.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true else { throw FennecError("An imported model is an unsafe symbolic link.") }
                 let manifest = try JSONDecoder().decode(ModelPackage.self, from: Data(contentsOf: ModelFiles.child("manifest.json", in: directory)))
-                guard manifest.format == 1, builtins.contains(where: { $0.id == manifest.base && $0.runtime == manifest.runtime }) else { throw FennecError("An imported model has an unsupported manifest.") }
+                guard [1, 2].contains(manifest.format), builtins.contains(where: { $0.id == manifest.base && $0.runtime == manifest.runtime }) else { throw FennecError("An imported model has an unsupported manifest.") }
                 loaded.append((manifest, directory))
             } catch { notice = "Could not load \(directory.lastPathComponent): \(error.localizedDescription) Its files are kept in the models folder." }
         }
         packages = loaded; catalog = builtins
         for (manifest, directory) in loaded {
             var model = builtins.first { $0.id == manifest.base }!
-            // The speaker's own models are trained on English only, whatever their base hears.
-            model.id = "imported:" + directory.lastPathComponent; model.name = manifest.name; model.download = nil; model.languages = nil; model.withoutLanguage = nil
+            // The speaker's own model hears only the language it was trained in, whatever its base hears.
+            model.id = "imported:" + directory.lastPathComponent; model.name = manifest.name; model.download = nil; model.withoutLanguage = nil
+            model.languages = manifest.heard == Language.english ? nil : [manifest.heard]
             catalog.append(model); states[model.id] = states[model.id] ?? "Downloaded"
         }
     }

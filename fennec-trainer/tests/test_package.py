@@ -92,3 +92,8 @@ def test_the_whisper_cpp_base_must_match_its_pinned_hash(tmp_path, monkeypatch):
     path.write_bytes(b"tampered")
     with pytest.raises(ValueError, match="pinned SHA256"):
         package.whispercpp_base("whisper-large-v3")
+
+
+def test_an_english_package_stays_format_1_and_another_languages_is_format_2():
+    assert models.package_format({}) == models.package_format({"language": "en"}) == {"format": 1}
+    assert models.package_format({"language": "bg"}) == {"format": 2, "language": "bg"}

@@ -27,7 +27,15 @@ def test_takes_are_the_dictations_and_say_it_again_clips_with_their_corrected_te
     assert export.fingerprint(root) == export.fingerprint(tmp_path / "export/.")
 
 
-@pytest.mark.parametrize("problem", ["escape", "missing", "empty_reference", "duplicate", "format"])
+def test_a_format_2_export_has_each_dictations_language_and_format_1_is_english(tmp_path):
+    root = write_export(tmp_path / "v2", [{"text": "Здравей.", "language": "bg", "respeaks": ["свят"]}, {"text": "Hello."}], format=2)
+    takes, _ = export.read(root)
+    assert [(t["id"], t["language"]) for t in takes] == [("d0", "bg"), ("d0-respeak-1", "bg"), ("d1", "en")]
+    takes, _ = export.read(write_export(tmp_path / "v1", [{"text": "Hello."}]))
+    assert [t["language"] for t in takes] == ["en"]
+
+
+@pytest.mark.parametrize("problem", ["escape", "missing", "empty_reference", "duplicate", "format", "no_language", "bad_language"])
 def test_a_broken_export_is_refused_whole(tmp_path, problem):
     root = write_export(tmp_path / "export", [{"text": "First."}, {"text": "Second."}])
     manifest = json.loads((root / "manifest.json").read_text())
@@ -40,8 +48,12 @@ def test_a_broken_export_is_refused_whole(tmp_path, problem):
         entry["final_text"] = " "
     elif problem == "duplicate":
         entry["id"] = "d0"
-    else:
+    elif problem == "format":
+        manifest["format"] = 3
+    else:  # format 2 needs each dictation's language, as a code
         manifest["format"] = 2
+        manifest["dictations"][0]["language"] = "en"
+        entry["language"] = "../bg" if problem == "bad_language" else None
     (root / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises((OSError, ValueError, RuntimeError)):
         export.read(root)

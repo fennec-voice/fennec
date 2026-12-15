@@ -11,6 +11,7 @@ import difflib
 import hashlib
 import io
 import json
+import re
 from pathlib import Path
 
 import soundfile as sf
@@ -22,6 +23,7 @@ SR = 16000  # what training reads
 # Each take goes to one slice by a hash of its normalized text, so the same
 # words always land in the same slice and a later export never moves a take.
 DEV_SHARE, HELDOUT_SHARE = 0.1, 0.1  # dev picks the epoch; held-out only reports the result
+LANGUAGE = re.compile(r"[a-z]{2,3}")  # a dictation's ISO 639 code, as the app writes it
 NEAR_DUPLICATE = 0.8  # training texts this similar to a dev or held-out text are left out
 
 
@@ -33,18 +35,22 @@ def validate_name(value: str, label: str) -> None:
 
 
 def read(folder: Path) -> tuple[list[dict], dict]:
-    """The export's takes, each `{id, text, wav}` (16 kHz mono WAV bytes of its
-    processed audio), and skip counts. A say-it-again clip is a take of its own,
-    its inserted text the reference. The whole export is validated first."""
+    """The export's takes, each `{id, text, language, wav}` (16 kHz mono WAV
+    bytes of its processed audio), and skip counts. A say-it-again clip is a
+    take of its own, its inserted text the reference, in its dictation's
+    language. Format 1 is all English. The whole export is validated first."""
     folder = folder.expanduser().resolve()
     manifest = json.loads((folder / "manifest.json").read_bytes())
-    if (not isinstance(manifest, dict) or type(manifest.get("format")) is not int or manifest["format"] != 1
+    if (not isinstance(manifest, dict) or type(manifest.get("format")) is not int or manifest["format"] not in (1, 2)
             or not isinstance(manifest.get("dictations"), list) or not manifest["dictations"]):
-        raise ValueError("Expected a nonempty Fennec format-1 training export")
+        raise ValueError("Expected a nonempty Fennec format-1 or format-2 training export")
     entries, seen = [], set()
     for parent in manifest["dictations"]:
         if not isinstance(parent, dict) or not isinstance(parent.get("respeaks", []), list):
             raise ValueError("Invalid dictation or respeaks")
+        language = parent.get("language") if manifest["format"] == 2 else "en"
+        if not isinstance(language, str) or not LANGUAGE.fullmatch(language):
+            raise ValueError(f"Invalid language for {parent.get('id')}")
         for index, entry in enumerate([parent, *parent.get("respeaks", [])]):
             if not isinstance(entry, dict):
                 raise ValueError("Invalid dictation entry")
@@ -64,16 +70,16 @@ def read(folder: Path) -> tuple[list[dict], dict]:
                         or not relative.startswith("audio/") or not (folder / relative).resolve().is_relative_to(folder)):
                     raise ValueError(f"Unsafe processed_audio path for {identifier}")
                 check_wav(folder / relative, relative)
-            entries.append((identifier, text, relative))
+            entries.append((identifier, text, language, relative))
     takes, skipped = [], {"silent": 0, "no_processed_audio": 0}
-    for identifier, text, relative in entries:
+    for identifier, text, language, relative in entries:
         if relative is None:
             skipped["no_processed_audio"] += 1
             continue
         if (wav := load_16k(folder / relative)) is None:
             skipped["silent"] += 1
             continue
-        takes.append({"id": identifier, "text": text, "wav": wav})
+        takes.append({"id": identifier, "text": text, "language": language, "wav": wav})
     return takes, skipped
 
 

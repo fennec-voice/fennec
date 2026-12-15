@@ -31,8 +31,8 @@ Chinese, Cantonese, Thai, Lao, Khmer, Burmese or Tibetan). Whisper hears its
 tokenizer's 100 languages; Voxtral Mini the eight on its model card (en, es, fr,
 pt, hi, de, nl, it). The lists are `models.BASES`; any other language is
 refused before training starts. The takes' language comes with them in
-`takes.json` (English when it has none). Until the export and the server
-interface carry a language, both train in English.
+`takes.json` (English when it has none). The command trains in `--language`
+(English by default); the server interface still trains in English only.
 
 LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: `q_proj`, `k_proj`, `v_proj`, `out_proj`, `fc1`, `fc2` of the Whisper-style audio encoder and decoder, plus `o_proj`, `gate_proj`, `up_proj`, `down_proj` of Voxtral's language model.
 
@@ -42,8 +42,10 @@ LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: 
   training export ([its format](../../fennec-mac/docs/spec.md#dictations-out))
   where it is. Each export holds every dictation approved for training, so the
   latest export is the whole dataset. The whole export is validated first:
-  format, unique IDs, nonempty corrected text and safe paths to readable PCM
-  WAVs. Each dictation and each say-it-again clip is a take, with its corrected
+  format (1, all English; or 2, each dictation with its `language`, which its
+  say-it-again clips share), unique IDs, nonempty corrected text and safe
+  paths to readable PCM WAVs. Only the dictations in the run's language are
+  split and uploaded; the others are counted under `skipped.other_languages`. Each dictation and each say-it-again clip is a take, with its corrected
   (or inserted) text as the reference and its processed audio (the same audio
   models hear in the app), converted to 16 kHz mono. A say-it-again clip with
   nothing inserted has no text to learn from and is not a take. Digital silence
@@ -137,15 +139,16 @@ more dictations but put one or two cuts a word off.
 
 ## Command and storage
 
-`fennec-train <base> <export-folder> --name NAME [--trial-steps N]`
+`fennec-train <base> <export-folder> --name NAME [--language CODE] [--trial-steps N]`
 
-trains an adapter, prints its dev and held-out scores beside the base model's, and packages it for Fennec ([Export for Fennec](#export-for-fennec)), printing the package's path. If no epoch beats the base, nothing is packaged.
+trains an adapter on the export's dictations in `--language` (an ISO 639
+code, default `en`; refused unless the base hears it), prints its dev and held-out scores beside the base model's, and packages it for Fennec ([Export for Fennec](#export-for-fennec)), printing the package's path. If no epoch beats the base, nothing is packaged.
 
 `--trial-steps N` runs N updates, prints seconds per example, minutes per epoch and GPU memory, and saves and packages nothing.
 
-Everything lives in `FENNEC_TRAINER_HOME`, default `~/fennec-trainer`. An adapter lives in `finetunes/<base>/<name>/`, e.g. `finetunes/voxtral-mini-3b/v1/`: the peft adapter files and `manifest.json` (base repo and revision; the export's path and manifest SHA256; the dictation IDs trained on (not long ones left out), dev and held-out; skips; long-dictation pieces; example counts and audio minutes; settings; dev WER per epoch; held-out WER of the base and the adapter; best epoch; times). Adapters are never overwritten.
+Everything lives in `FENNEC_TRAINER_HOME`, default `~/fennec-trainer`. An adapter lives in `finetunes/<base>/<name>/`, e.g. `finetunes/voxtral-mini-3b/v1/`: the peft adapter files and `manifest.json` (base repo and revision; the language; the export's path and manifest SHA256; the dictation IDs trained on (not long ones left out), dev and held-out; skips; long-dictation pieces; example counts and audio minutes; settings; dev WER per epoch; held-out WER of the base and the adapter; best epoch; times). Adapters are never overwritten.
 
-Running the same command again resumes after any interruption: an adapter already here, trained on the same export, is not trained again, only packaged (a name trained on another export is refused: pick a new name); a run that finished on Modal is downloaded, then packaged; an existing package is refused, since packages are never overwritten. The name is checked before anything touches the disk or Modal.
+Running the same command again resumes after any interruption: an adapter already here, trained on the same export in the same language, is not trained again, only packaged (a name trained on another export or in another language is refused: pick a new name; an adapter from before languages is English); a run that finished on Modal is downloaded, then packaged; an existing package is refused, since packages are never overwritten. The name is checked before anything touches the disk or Modal.
 
 ## Where it runs (Modal)
 
@@ -159,7 +162,9 @@ The job is detached: if the terminal closes it keeps running, and running the sa
 
 ## Export for Fennec
 
-For `whisper-large-v3` and `whisper-large-v3-turbo`, packaging writes `fennec/<base>-<name>.fennecmodel/`, the package Fennec imports ([its format](../../fennec-mac/docs/spec.md#fine-tuned-models-in)). whisper.cpp can't load adapters, so the merge happens in the file: the full-precision whisper.cpp base the app's catalog downloads is fetched once into `whispercpp/` from `ggerganov/whisper.cpp` at the app's pinned revision and checked against its pinned SHA256 on every export, then copied, and each LoRA-trained weight becomes W + (alpha / r) · B · A in float16. The vocabulary, mel filters and every other tensor stay the base file's. Only plain LoRA is accepted (no DoRA, rsLoRA or per-layer ranks); an existing package is never overwritten; the copy is built in a `.partial` folder and renamed when complete. The manifest lists the file's size and SHA256 and the export it was trained on; `heldout_wer` is left empty, since the held-out score in the adapter's manifest is the checkpoint's, not the merged file's.
+For `whisper-large-v3` and `whisper-large-v3-turbo`, packaging writes `fennec/<base>-<name>.fennecmodel/`, the package Fennec imports ([its format](../../fennec-mac/docs/spec.md#fine-tuned-models-in)). whisper.cpp can't load adapters, so the merge happens in the file: the full-precision whisper.cpp base the app's catalog downloads is fetched once into `whispercpp/` from `ggerganov/whisper.cpp` at the app's pinned revision and checked against its pinned SHA256 on every export, then copied, and each LoRA-trained weight becomes W + (alpha / r) · B · A in float16. The vocabulary, mel filters and every other tensor stay the base file's. Only plain LoRA is accepted (no DoRA, rsLoRA or per-layer ranks); an existing package is never overwritten; the copy is built in a `.partial` folder and renamed when complete. The manifest lists the file's size and SHA256 and the export it was trained on;
+an English model's is format 1, as older Fennec apps read, and another
+language's is format 2 with its `language`, the same for Voxtral's; `heldout_wer` is left empty, since the held-out score in the adapter's manifest is the checkpoint's, not the merged file's.
 
 For `voxtral-mini-3b`, packaging merges the adapter on Modal into
 the exact pinned Hugging Face base, including both the audio encoder and text

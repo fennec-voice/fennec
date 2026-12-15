@@ -4,7 +4,9 @@ extension Store {
     public func processedPaths(_ id: String) throws -> [String] {
         try query("SELECT path FROM processed_audio WHERE recording_id = ?", [.text(id)]) { Self.string($0, 0) }
     }
-    public func export(to destination: URL, selected: Set<String> = []) throws {
+    /// Format 2: every dictation for training in one of `languages` (those a model can be trained in), each with its
+    /// language (spec › Dictations out).
+    public func export(to destination: URL, selected: Set<String> = [], languages: [String] = [Language.english]) throws {
         guard !FileManager.default.fileExists(atPath: destination.path) else { throw FennecError("Choose a new export folder. Existing exports are never overwritten.") }
         let stage = destination.deletingLastPathComponent().appendingPathComponent(".fennec-export-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: stage.appendingPathComponent("audio"), withIntermediateDirectories: true)
@@ -21,7 +23,7 @@ extension Store {
             return try self.transcripts(id).filter { $0.text != nil && $0.error == nil }.map { ["model": $0.model, "text": $0.text!] }
         }
         var dictations: [[String: Any]] = []
-        for take in all where take.trains && (selected.isEmpty || selected.contains(take.id)) {
+        for take in all where languages.contains(where: take.forTraining) && (selected.isEmpty || selected.contains(take.id)) {
             let device = try query("SELECT d.uid, d.name FROM devices d JOIN recordings r ON r.device_uid = d.uid WHERE r.id = ?", [.text(take.id)]) { ["uid": Self.string($0, 0), "name": Self.string($0, 1)] }.first!
             let corrections = try corrections(take.id)
             var clips: [[String: Any]] = []
@@ -32,11 +34,11 @@ extension Store {
                 if let path = try audio(clip, processed: true) { item["processed_audio"] = path }
                 clips.append(item)
             }
-            var item: [String: Any] = ["id": take.id, "created_at": take.createdAt, "audio": try audio(take, processed: false)!, "final_text": take.finalText!, "device": device, "transcriptions": try transcripts(take.id), "respeaks": clips]
+            var item: [String: Any] = ["id": take.id, "created_at": take.createdAt, "audio": try audio(take, processed: false)!, "final_text": take.finalText!, "language": take.language, "device": device, "transcriptions": try transcripts(take.id), "respeaks": clips]
             if let path = try audio(take, processed: true) { item["processed_audio"] = path }
             dictations.append(item)
         }
-        let manifest: [String: Any] = ["format": 1, "exported_at": now(), "dictations": dictations]
+        let manifest: [String: Any] = ["format": 2, "exported_at": now(), "dictations": dictations]
         try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys]).write(to: stage.appendingPathComponent("manifest.json"), options: .atomic)
         try FileManager.default.moveItem(at: stage, to: destination)
     }

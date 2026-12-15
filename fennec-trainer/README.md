@@ -22,8 +22,10 @@ uv run fennec-train whisper-large-v3-turbo ~/Documents/'Fennec export 2026-11-03
 Each export holds every dictation you approved for training, so always train
 on the latest one. `fennec-train` sets aside about a tenth of the dictations
 to pick the best epoch and another tenth to report the result, prints both
-scores beside the base model's, and packages the adapter. Dictations longer
-than 30 seconds are cut at pauses for Whisper. Then import the package it
+scores beside the base model's, and packages the adapter. It trains on your
+English dictations; add `--language bg` (any language the base hears) to train
+a model of another language instead. English dictations longer than 30 seconds
+are cut at pauses for Whisper; another language's are left out for now. Then import the package it
 prints, from `~/fennec-trainer/fennec/`, in Fennec. If no epoch beat the base
 model, nothing is saved or packaged.
 
