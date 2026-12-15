@@ -104,7 +104,13 @@ final class Train: ObservableObject {
     /// reply that was lost is still recognised as Fennec's own.
     private var clientID: String? {
         get { defaults.string(forKey: DefaultsKey.serverClient) }
-        set { defaults.set(newValue, forKey: DefaultsKey.serverClient) }
+        set { defaults.set(newValue, forKey: DefaultsKey.serverClient); if newValue == nil { defaults.removeObject(forKey: DefaultsKey.serverLanguage) } }
+    }
+    /// The session's one language, kept with its `client_id` before anything is sent, so every retry sends the same; English
+    /// for a session started before languages.
+    private(set) var language: String {
+        get { defaults.string(forKey: DefaultsKey.serverLanguage) ?? Language.english }
+        set { defaults.set(newValue, forKey: DefaultsKey.serverLanguage) }
     }
     var store: Store { dictation.store }
 
@@ -189,10 +195,9 @@ final class Train: ObservableObject {
 
     // MARK: Start and send
 
-    /// What Start would send, read from Dictations: how many and how long.
-    var sendable: (count: Int, seconds: Double) {
-        // A session is in English for now (spec › Sessions with Fennec server).
-        let takes = dictation.history.filter { $0.sends && $0.language == Language.english }
+    /// What Start would send in `language`, read from Dictations: how many and how long.
+    func sendable(_ language: String) -> (count: Int, seconds: Double) {
+        let takes = dictation.history.filter { $0.sends && $0.language == language }
         return (takes.count, takes.reduce(0) { $0 + $1.duration })
     }
     /// A session is active: started (Preparing included) and not over.
@@ -200,12 +205,13 @@ final class Train: ObservableObject {
     /// Sending started and isn't finished.
     var sending: Bool { known != nil && total > arrived }
 
-    /// Start training on your server: the card appears at once, Preparing, under the send's `client_id`; then the send.
-    func startSession() {
+    /// Start training on your server, in `language`: the card appears at once, Preparing, under the send's `client_id`; then
+    /// the send. One session at a time: another language waits until this one is over.
+    func startSession(_ language: String = Language.english) {
         guard let client, !active, elsewhere == nil else { return }
         let id = UUID().uuidString.lowercased()
         do { try store.startSession(id, server: client.base.absoluteString) } catch { trouble = error.localizedDescription; return }
-        clientID = id
+        clientID = id; self.language = language
         loadCards(); updateSuggestion()
         send()
     }
@@ -213,21 +219,22 @@ final class Train: ObservableObject {
     /// the takes uploaded. A send started before (its `client_id` kept) carries on.
     func send() {
         guard sendTask == nil, let client, let id = clientID else { return }
+        let language = language
         trouble = nil; preparing = true; paused = false
         sendTask = Task {
             defer { preparing = false; sendTask = nil }
             do {
-                var takes = try store.sessionTakes()
+                var takes = try store.sessionTakes(language: language)
                 for take in takes where take.audio == nil {
                     if let recording = dictation.history.first(where: { $0.id == take.id }) { _ = try? await dictation.prepare(recording) }
                 }
-                if takes.contains(where: { $0.audio == nil }) { takes = try store.sessionTakes() }
+                if takes.contains(where: { $0.audio == nil }) { takes = try store.sessionTakes(language: language) }
                 // An earlier send whose reply was lost opened a session with the uploads saved then: carry on with it.
                 if try store.sessionUploads().uploads.isEmpty == false, let current = try await client.currentSession(), current.clientId == id {
                     return adopt(current)
                 }
                 let root = store.root, snapshot = takes
-                let built = try await Task.detached(priority: .userInitiated) { try SessionManifest.build(snapshot, root: root, clientID: id) }.value
+                let built = try await Task.detached(priority: .userInitiated) { try SessionManifest.build(snapshot, root: root, clientID: id, language: language) }.value
                 try store.prepareSession(built.uploads)
                 // Disconnected meanwhile: nothing is sent.
                 try Task.checkCancellation()
@@ -248,6 +255,8 @@ final class Train: ObservableObject {
     }
     /// The session opened for the uploads saved: they are its, its card takes its ID, and sending starts.
     private func adopt(_ opened: ServerSession) {
+        // Fennec's own session is in the language it was started in.
+        guard opened.language.map({ $0 == language }) ?? true else { trouble = "Your server's session isn't in \(Language.name(language)). Delete it on its page, then start again."; return }
         do {
             try store.adoptSession(opened.id)
             if let clientID { try store.openedSession(clientID, as: opened.id) }
@@ -520,6 +529,11 @@ final class Train: ObservableObject {
     /// (under the next free name when its name is taken), imports it as Import a trained model… does, and tells the server.
     func download(_ model: ServerModel) {
         guard fetches[model.id] == nil, !isImported(model), let client, let id = known else { return }
+        // A model of the session's language only: it hears that language alone.
+        guard model.manifest.heard == (session?.language ?? language) else {
+            modelErrors[model.id] = "This model isn't in the session's language, \(Language.name(session?.language ?? language))."
+            return
+        }
         let folder = folder(for: model.id)
         // Only the bytes still to come: a partial download continues.
         let needed = RangeDownload.remaining(model.manifest.files, in: folder)

@@ -786,9 +786,12 @@ two cards side by side:
   to Modal until you train, and dictations no model answered stay here). Not
   connected: "Not connected" and **Connect…**, which opens
   [Fennec Service](#fennec-service) (the only Connect on the page).
-  Connected: what would be sent ("3,214 dictations · 9 h 40 min", or
-  "Nothing to send") and **Start training on your server** ⌘↩, off while a
-  session is active (the server holds one at a time) or nothing can be sent.
+  Connected: with more than one language a model can be trained in, a
+  **Language** pop-up (English first), then what would be sent in it
+  ("3,214 dictations · 9 h 40 min", or "Nothing to send") and **Start
+  training on your server** ⌘↩, off while a session is active (the server
+  holds one at a time: "A session in English is active", and another
+  language starts once it is collected and deleted) or nothing can be sent.
   A session on the server that this Fennec didn't start (from another copy
   of its data, or another Mac) is shown here, not collected: "Your server
   has a session started elsewhere" with **Open the page** ⌘O, and Start
@@ -1326,7 +1329,7 @@ it was before languages.
   Models' table of that language, the `dictation_wer` hints and
   consensus's tie-break for a dictation in it, Words you had to fix and
   Tune on its past dictations. Home stays English's. A Fennec server
-  session is English's for now. Mixed, and a language no training base
+  session is in one language, chosen at Start. Mixed, and a language no training base
   hears, wait as For training later ([Use](#dictations)) and are tuned with
   a voice test. Removing a language in Settings makes its dictations wait
   again; adding it back trains them.
@@ -1911,7 +1914,7 @@ owns and documents; it is not repeated here. The app's side:
   they nor uploads follow a redirect; a download carries no key and follows a
   redirect only to an address the same rule allows. No key, link or
   response body is logged, and error messages never repeat dictated text.
-- **What a session sends.** Approved dictations For training (training speech
+- **What a session sends.** Its one language's approved dictations For training (training speech
   included) and dictations To check because the text was rewritten or the
   recording recovered; never one no model answered, nor test-set takes. Per
   take: the dictation's ID, `created_at`, the newest final's text (empty for a
@@ -1921,7 +1924,10 @@ owns and documents; it is not repeated here. The app's side:
   text version was approved on the web in an earlier session, each model's
   newest answer (at most 16), and the processed WAV's length, size and
   SHA-256; a recovered recording gets its processed audio made first. The
-  language is `en`. A take outside the API's limits (no audio, over an hour,
+  language is the one chosen at Start, kept with the session's `client_id`
+  before anything is sent, so every retry and the next launch send the same
+  one; a session of Fennec's own the server answers in another language is
+  not taken, and a model collected from it must be in its language. A take outside the API's limits (no audio, over an hour,
   over 32 MiB, a text over 20,000 characters) stays here.
 - **Sending.** The takes' uploads are saved before the session is opened.
   Each take not yet arrived gets its upload link, is sent with exactly the
@@ -2322,6 +2328,8 @@ keys or displays they name.
 - [ ] Disconnect removes the key and the address, stops sending, pulling and the expiry problem (also for work already running), asks first when something would be left behind, and connecting to the same server again carries on with the same session; Connect asks first when the session is on another server, and a key a check sent never goes to another address.
 - [ ] Without a server, nothing in Fennec asks for one: Home's Train suggestion and loop open Training, and its command-line card exports and imports.
 - [ ] Start training on your server is off while a session is active, and a session's card appears at once, sending.
+- [ ] With Bulgarian trainable, the server card's Language pop-up sends a session of only Bulgarian dictations, in `bg`; while it is active the card names it, and English starts only after it is collected and deleted.
+- [ ] Live, with the owner's voice in Bulgarian: a model trained through the server and one through `fennec-train --language bg` import, run only on Bulgarian dictations, and Models' Bulgarian table compares their held-out words wrong with the cloud models.
 - [ ] Send sends exactly the approved For-training dictations and those To check because rewritten or recovered, each with its newest final's version and reviewed state; the page lists every one with its audio.
 - [ ] Sending survives leaving Training, stopping the server and quitting Fennec, continues where it stopped, and never sends an arrived take again; the bar counts once.
 - [ ] Open the page opens the session's page signed in, in the default browser.

@@ -91,6 +91,7 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
                 }
                 s.manifest = manifest
                 s.session = FakeServer.session(sent: (manifest["takes"] as! [Any]).count, client: manifest["client_id"] as! String)
+                s.session?["language"] = manifest["language"]
                 if s.loseOpen { s.loseOpen = false; return nil }
                 return json(201, s.session!)
             case ("POST", "session/web-link"): return json(200, ["url": "http://127.0.0.1:8770/#link=secret", "expires_at": "2026-11-25T10:01:00Z"])
@@ -896,6 +897,28 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         await data.train.refresh()
         #expect(try data.store.textVersions(take.id).count == 2 && data.store.textVersions(other.id).count == 3)
         #expect(server.with { $0.answers["c_text"]?["outcome"] } == "applied" && server.with { $0.answers["c_over"]?["outcome"] } == "applied")
+    }
+
+    @Test @MainActor func aSessionInAnotherLanguageSendsOnlyItsDictationsAndKeepsItsLanguageAcrossALostReply() async throws {
+        let server = FakeServer.reset()
+        let data = try TrainFixture(); defer { data.cleanup() }
+        data.defaults.set(["bg"], forKey: DefaultsKey.languages)
+        _ = try data.dictation([("a", "send the report")], final: "Send the report.")
+        let bulgarian = try data.dictation([("a", "здравей")], final: "Здравей.")
+        sql(data.root, "UPDATE recordings SET language = 'bg' WHERE id = '\(bulgarian.id)'; UPDATE transcriptions SET language = 'bg' WHERE recording_id = '\(bulgarian.id)';")
+        data.app.refreshHistory()
+        #expect(data.train.sendable("bg").count == 1 && data.train.sendable(Language.english).count == 1)
+        server.with { $0.loseOpen = true }
+        data.train.startSession("bg")
+        try await wait { data.train.trouble != nil && !data.train.preparing }
+        // Kept with its client ID before anything was sent, so the next launch carries on in Bulgarian.
+        #expect(data.defaults.string(forKey: DefaultsKey.serverLanguage) == "bg")
+        data.relaunch()
+        await data.train.refresh()
+        try await wait { data.train.arrived == 1 }
+        let manifest = try #require(server.with { $0.manifest })
+        #expect(manifest["language"] as? String == "bg" && (manifest["takes"] as? [[String: Any]])?.map { $0["id"] as? String } == [bulgarian.id])
+        #expect(server.with { $0.requests.filter { $0 == "POST /api/v1/session" }.count } == 1 && data.train.language == "bg")
     }
 
     @Test @MainActor func aLostReplyToOpeningIsRecognisedByItsClientID() async throws {
