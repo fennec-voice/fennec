@@ -173,6 +173,9 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     "heldout" when it is the best yet);
     `steps` is the most there can be, if no early stop comes. It is called
     often: the caller throttles what it keeps."""
+    selection = json.loads((data / "takes.json").read_text())
+    language = selection.get("language", "en")  # a takes.json without a language is English
+    models.check_language(base, language)
     import soundfile as sf
     import torch
     from peft import LoraConfig, get_peft_model
@@ -180,9 +183,6 @@ def train(base: str, name: str, data: Path, *, epochs: int = 8, batch_size: int 
     progress = progress or (lambda phase, **numbers: None)
     entry = models.BASES[base]
     family = entry["family"]
-    selection = json.loads((data / "takes.json").read_text())
-    language = selection.get("language", "en")  # a takes.json without a language is English
-    models.check_language(base, language)
     progress("base")
     revision = ensure_base(base, progress)  # first, so the step list's order is the work's: a first run downloads GB here
     out_dir = models.adapter_dir(base, name)
