@@ -108,11 +108,19 @@ public enum Language {
     /// The catalog entries of the bases fennec-trainer trains. Voxtral Mini 3B, its third, hears only languages Whisper
     /// hears, so these say which languages a model can be trained in.
     public static let trainingBases: Set<String> = ["whisper-large-v3", "whisper-large-v3-turbo"]
+    /// The codes some catalogs use for a language Whisper names otherwise (Norwegian Bokmål, Javanese), as fennec-trainer
+    /// maps them: a model is trained in the speaker's code.
+    public static let whisperCodes = ["nb": "no", "jv": "jw"]
+    /// Whether `base`, a training base, trains in `language`: one it lists, or Whisper's own code for it.
+    public static func trains(_ base: Model, in language: String) -> Bool {
+        let heard = base.languages ?? [english]
+        return heard.contains(language) || whisperCodes[language].map(heard.contains) == true
+    }
     /// The speaker's languages a model can be trained in, English first (spec › Languages): those a training base in
     /// `catalog` hears, never one written without spaces, never Mixed.
     public static func trainable(_ speaker: [String], catalog: [Model]) -> [String] {
         let bases = catalog.filter { trainingBases.contains($0.id) }
-        return speaker.filter { language in language == english || !unspaced.contains(language) && bases.contains { $0.hears(language) } }
+        return speaker.filter { language in language == english || !unspaced.contains(language) && bases.contains { trains($0, in: language) } }
     }
 }
 
@@ -172,7 +180,7 @@ public enum ModelFiles {
         guard let base = catalog.first(where: { $0.id == manifest.base }), base.runtime == manifest.runtime,
               [.whisper, .sherpa, .transcribe].contains(Model.Runtime(rawValue: manifest.runtime)) else { throw FennecError("The model’s base or runtime is not supported.") }
         // One of the languages its base lists (never Mixed), and one scoring can rank.
-        guard (base.languages ?? [Language.english]).contains(manifest.heard), !Language.unspaced.contains(manifest.heard) else { throw FennecError("The model’s base doesn’t hear its language, or it can’t be scored.") }
+        guard Language.trains(base, in: manifest.heard), !Language.unspaced.contains(manifest.heard) else { throw FennecError("The model’s base doesn’t hear its language, or it can’t be scored.") }
         guard !manifest.files.isEmpty, Set(manifest.files.map(\.path)).count == manifest.files.count,
               !manifest.files.contains(where: { $0.path == "manifest.json" }) else { throw FennecError("The package has no files or duplicate file paths.") }
         for file in manifest.files {

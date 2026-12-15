@@ -165,17 +165,7 @@ extension Store {
     /// guess) the rule holds out and can be trusted on. Resolved once until anything is written; a text not yet sliced is skipped meanwhile
     /// (`unslicedTexts`).
     public func heldoutTakes(since: [String: String]) throws -> [String: Set<String>] {
-        try heldoutTakes(since: since) { try testRecordings(sets: [TestSet.dictationsID]) }
-    }
-    /// The texts the rule still has to slice for `since`'s models: slice them off the main actor, then `addSlices`.
-    public func unslicedTexts(since: [String: String]) throws -> Set<Data> {
-        _ = try heldoutTakes(since: since)
-        return heldoutCache?.unsliced ?? []
-    }
-    public func addSlices(_ new: [Data: TrainerSlice?]) { slices.merge(new) { $1 } }
-
-    private func heldoutTakes(since: [String: String], among scored: () throws -> [Recording]) throws -> [String: Set<String>] {
-        let key = "\(changes) \(slices.count) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        let key = "\(changes) \(slices.count) \(trainable.sorted()) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value):\(ownLanguages[$0.key] ?? "")" }.joined(separator: " ")
         if let cache = heldoutCache, cache.key == key { return cache.held }
         let listed = try heldoutTakes()
         var held = listed.filter { since[$0.key] != nil }, unsliced = Set<Data>()
@@ -185,8 +175,7 @@ extension Store {
         }) { $1 }
         let open = since.keys.filter { model in listed[model] == nil && (states[model].map { $0 == "ended" } ?? true) }
         if !open.isEmpty {
-            // English's only: the rule's port normalizes as English (`TrainerText`); another language's waits for its own.
-            let takes = try scored().filter { !$0.isTrainingSpeech && $0.parentID == nil && $0.scores && $0.language == Language.english }, ids = try Self.each(takes.map(\.id))
+            let takes = try recordings().filter { !$0.isTrainingSpeech && $0.parentID == nil && $0.scores }, ids = try Self.each(takes.map(\.id))
             // Every text each dictation has had, and its newest final's time.
             var texts: [String: [String]] = [:], newest: [String: String] = [:]
             for (id, text, at) in try query("SELECT recording_id, text, created_at FROM finals WHERE recording_id IN (SELECT value FROM json_each(?)) ORDER BY id", [ids], row: {
@@ -204,11 +193,13 @@ extension Store {
             for model in open {
                 // As Fennec writes its own times (fixed width, UTC), so they compare as text.
                 guard let made = since[model].flatMap(ISO8601DateFormatter.server).map(ISO8601DateFormatter().string) else { continue }
+                // Only its own language's, sliced as the trainer normalizes that language.
+                let language = ownLanguages[model] ?? Language.english
                 let rule = takes.filter { take in
-                    guard audio.contains(take.id), !unseen.contains(take.id), take.createdAt < made, let final = newest[take.id], final <= made,
+                    guard take.language == language, audio.contains(take.id), !unseen.contains(take.id), take.createdAt < made, let final = newest[take.id], final <= made,
                           let all = texts[take.id], !all.isEmpty else { return false }
                     let found = all.map { text in
-                        let bytes = Data(text.utf8)
+                        let bytes = TrainerSlice.key(text, language: language)
                         if slices[bytes] == nil { unsliced.insert(bytes) }
                         return slices[bytes] ?? nil
                     }
@@ -220,6 +211,12 @@ extension Store {
         heldoutCache = (key, held, unsliced)
         return held
     }
+    /// The texts the rule still has to slice for `since`'s models: slice them off the main actor, then `addSlices`.
+    public func unslicedTexts(since: [String: String]) throws -> Set<Data> {
+        _ = try heldoutTakes(since: since)
+        return heldoutCache?.unsliced ?? []
+    }
+    public func addSlices(_ new: [Data: TrainerSlice?]) { slices.merge(new) { $1 } }
     /// Notes a model's held-out dictations, those still in Fennec; answers how many were new.
     @discardableResult public func addHeldout(model: String, recordings: [String]) throws -> Int {
         let before = try heldoutTakes()[model]?.count ?? 0
@@ -255,10 +252,7 @@ extension Store {
         let inputLatency = Dictionary(try query("SELECT id, latency FROM transcriptions WHERE id IN (SELECT value FROM json_each(?))", [try Self.each(shown.values.flatMap(\.inputs))]) {
             (sqlite3_column_int64($0, 0), sqlite3_column_double($0, 1))
         }) { $1 }
-        let latest = try latestResults(ids), heldout = try heldoutTakes(since: since) {
-            // The rule's dictations are English's (see `heldoutTakes`), whatever this scores.
-            sets == [TestSet.dictationsID] && language == Language.english ? takes : try testRecordings(sets: [TestSet.dictationsID])
-        }
+        let latest = try latestResults(ids), heldout = try heldoutTakes(since: since)
         for take in takes {
             var results: [String: (text: String, latency: Double)] = [:]
             for case let (model, text?, latency, _) in latest[take.id] ?? [] where results[model] == nil { results[model] = (text, latency) }

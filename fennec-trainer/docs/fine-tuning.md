@@ -30,7 +30,9 @@ written with spaces between words (word error rate can't score Japanese,
 Chinese, Cantonese, Thai, Lao, Khmer, Burmese or Tibetan). Whisper hears its
 tokenizer's 100 languages; Voxtral Mini the eight on its model card (en, es, fr,
 pt, hi, de, nl, it). The lists are `models.BASES`; any other language is
-refused before training starts. The takes' language comes with them in
+refused before training starts. Whisper also takes `nb` (Norwegian Bokmål) and
+`jv` (Javanese), the codes some catalogs use: the model is trained in that code
+and Whisper is asked in its own (`no`, `jw`). The takes' language comes with them in
 `takes.json` (English when it has none). The command trains in `--language`
 (English by default); the server interface in its dataset's language.
 

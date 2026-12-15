@@ -154,7 +154,8 @@ def test_another_language_keeps_its_letters_marks_and_diacritics_when_normalized
     assert evaluate.normalize(unicodedata.normalize("NFD", "autoÉcole"), "fr") == evaluate.normalize("autoÉcole", "fr") == "autoécole"
 
 
-# Another language's slices, pinned like English's: a later export must never move a take.
+# Another language's slices, pinned like English's: a later export must never move a take. Fennec mirrors them
+# (fennec-mac's `otherTrainerSlices` in TrainerSliceTests.swift); changing them needs both.
 OTHER_SLICE_VECTORS = [
     ("fr", "Déjà vu.", "déjà vu", "heldout"),  # English's normalizer puts it in train
     ("fr", "Où est la gare ?", "où est la gare", "train"),  # and this in held-out
@@ -162,6 +163,10 @@ OTHER_SLICE_VECTORS = [
     ("bg", "Здравей, свят!", "здравей свят", "train"),
     ("bg", "Добро утро.", "добро утро", "dev"),
     ("cs", "Čeština je hezká.", "čeština je hezká", "heldout"),
+    ("ko", "안녕하세요, 세계!", "안녕하세요 세계", "train"),  # syllables taken apart and composed again by NFKC
+    ("el", "Καλημέρα, ΚΟΣΜΟΣ!", "καλημέρα κοσμος", "train"),  # a final Σ
+    ("fr", "Déjà vu (\u0301)\u0301", "déjà vu \u0301 \u0301", "train"),  # parentheses carrying a mark
+    ("bg", "Нота\x00 текст", "нота\x00 текст", "dev"),
 ]
 
 

@@ -52,3 +52,37 @@ let trainerSlices: [(text: String, normalized: String, slice: TrainerSlice)] = [
     #expect(nfc == nfd && Data(nfc.utf8) != Data(nfd.utf8))
     #expect(TrainerSlice.of(nfc) == .train && TrainerSlice.of(nfd) == .heldout)
 }
+
+/// Another language's slices, pinned in fennec-trainer's `OTHER_SLICE_VECTORS` too: changing one side breaks both.
+let otherTrainerSlices: [(language: String, text: String, normalized: String, slice: TrainerSlice)] = [
+    ("fr", "Déjà vu.", "déjà vu", .heldout),
+    ("fr", "Où est la gare ?", "où est la gare", .train),
+    ("hi", "की बात है", "की बात है", .train),
+    ("bg", "Здравей, свят!", "здравей свят", .train),
+    ("bg", "Добро утро.", "добро утро", .dev),
+    ("cs", "Čeština je hezká.", "čeština je hezká", .heldout),
+    ("ko", "안녕하세요, 세계!", "안녕하세요 세계", .train), // syllables taken apart and composed again by NFKC
+    ("el", "Καλημέρα, ΚΟΣΜΟΣ!", "καλημέρα κοσμος", .train), // a final Σ
+    ("fr", "Déjà vu (\u{301})\u{301}", "déjà vu \u{301} \u{301}", .train), // parentheses carrying a mark
+    ("bg", "Нота\u{0} текст", "нота\u{0} текст", .dev)
+]
+
+@Test func anotherLanguagesSliceIsMirroredExactly() {
+    for (language, text, normalized, slice) in otherTrainerSlices {
+        #expect(TrainerText.normalize(text, language: language) == normalized, "\(text)")
+        #expect(TrainerSlice.of(text, language: language) == slice, "\(text)")
+        // Composed or not, one text to the trainer in another language; its key keeps its language.
+        // Composed or not, never another slice (decomposed Hangul is jamo, which isn't trusted).
+        let decomposed = TrainerSlice.of(text.decomposedStringWithCanonicalMapping, language: language)
+        #expect(decomposed == slice || decomposed == nil && language == "ko", "\(text)")
+        #expect(TrainerSlice.of(key: TrainerSlice.key(text, language: language)) == slice, "\(text)")
+    }
+    // A decomposed capital is composed before the camelCase split, as the trainer does.
+    #expect(TrainerText.normalize("autoE\u{301}cole", language: "fr") == "autoécole")
+    // Never trusted: a scalar newer than Unicode 6.3, above U+FFFF, private use, Hangul jamo, or a Σ beside a letter outside
+    // Latin-1 and Greek. An English text with a NUL keeps its language.
+    #expect(TrainerSlice.of("Здравей \u{1FAE9}", language: "bg") == nil && TrainerSlice.of("\u{1043A}\u{301}", language: "bg") == nil)
+    #expect(TrainerSlice.of("\u{1113}\u{1164}", language: "ko") == nil && TrainerSlice.of("ㄱㅏ", language: "ko") == nil)
+    #expect(TrainerSlice.of("ΟΣ\u{295}2", language: "el") == nil && TrainerSlice.of("a\u{E000}", language: "fr") == nil)
+    #expect(TrainerSlice.of(key: TrainerSlice.key("Note\u{0}1", language: "en")) == TrainerSlice.of("Note\u{0}1"))
+}

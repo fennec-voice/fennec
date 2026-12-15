@@ -43,6 +43,8 @@ def test_whisper_keeps_long_audio_and_uses_native_long_form_generation(seconds):
         assert seen["frames"] == seconds * 100
         assert seen["return_timestamps"] is True
         assert seen["attention_mask"].shape[-1] == seconds * 100
+    models.hf_transcribe(models.BASES["whisper-large-v3"], Model(), Processor(), np.zeros(16000, dtype=np.float32), "nb")
+    assert seen["language"] == "no"  # Norwegian Bokmål, asked in Whisper's own code
 
 
 def test_every_base_is_a_hugging_face_model_with_a_family():
@@ -55,7 +57,7 @@ def test_every_base_is_a_hugging_face_model_with_a_family():
 
 def test_a_model_is_trained_only_in_a_language_its_base_hears_written_with_spaces():
     for base in ("whisper-large-v3", "whisper-large-v3-turbo"):
-        for language in ("en", "bg", "cs", "hi", "el", "uk"):
+        for language in ("en", "bg", "cs", "hi", "el", "uk", "nb", "jv"):
             models.check_language(base, language)
     models.check_language("voxtral-mini-3b", "fr")
     for base, language in (("voxtral-mini-3b", "bg"), ("whisper-large-v3", "ja"), ("whisper-large-v3", "yue"),
@@ -68,4 +70,6 @@ def test_whispers_languages_are_its_tokenizers():
     pytest.importorskip("transformers")
     from transformers.models.whisper.tokenization_whisper import LANGUAGES
 
-    assert models.WHISPER_LANGUAGES == list(LANGUAGES) and models.UNSPACED <= set(LANGUAGES)
+    # Its tokenizer's codes, then the other codes some catalogs use, which ask Whisper in its own.
+    assert models.WHISPER_LANGUAGES == list(LANGUAGES) + list(models.WHISPER_CODES) and models.UNSPACED <= set(LANGUAGES)
+    assert set(models.WHISPER_CODES.values()) <= set(LANGUAGES)

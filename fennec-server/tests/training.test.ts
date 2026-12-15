@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { BASE_INFO, costCents, monthOf, RUN_GRACE_MS } from "../convex/lib";
+import { BASE_INFO, basesFor, costCents, monthOf, RUN_GRACE_MS } from "../convex/lib";
 import { parseRun, trainer as askTrainer } from "../convex/trainer";
 import { sliceOf } from "../convex/training";
 import type { Id } from "../convex/_generated/dataModel";
@@ -16,6 +16,7 @@ afterEach(() => {
 });
 
 const TURBO = "whisper-large-v3-turbo";
+const BASES_ALL = Object.keys(BASE_INFO);
 const CAP = costCents(BASE_INFO[TURBO].maxSeconds);
 const go = (t: T, token: string, bases = [TURBO]) => t.mutation(api.training.go, { token, bases });
 const spend = (t: T) => t.run((ctx) => ctx.db.query("spend").collect());
@@ -378,6 +379,14 @@ test("a take the trainer refuses for a deleted session fails the run; dataset_fr
   await settle(t);
   // The dataset request then finds a different dataset frozen, and refuses it: nothing is assumed.
   expect((await runs(t)).find((r) => r.userId === b.userId)).toMatchObject({ state: "failed", error: { code: "dataset_frozen" } });
+});
+
+test("the bases that train in a language: Whisper's for most, Voxtral's eight too, none written without spaces", () => {
+  expect(basesFor("en")).toEqual(BASES_ALL);
+  expect(basesFor("bg-BG")).toEqual([TURBO, "whisper-large-v3"]);
+  expect(basesFor("nb")).toEqual([TURBO, "whisper-large-v3"]); // Whisper's no
+  expect(basesFor("ja")).toEqual([]);
+  expect(basesFor("tlh")).toEqual([]);
 });
 
 test("a session in another language trains on the bases that hear it, with names and a package in its language", async () => {
