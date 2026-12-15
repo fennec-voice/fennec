@@ -21,7 +21,7 @@ def test_takes_are_the_dictations_and_say_it_again_clips_with_their_corrected_te
     ])
     takes, skipped = export.read(root)
     assert [(t["id"], t["text"]) for t in takes] == [("d0", "Corrected reference."), ("d0-respeak-1", "Replacement words")]
-    assert skipped == {"silent": 1, "no_processed_audio": 1}  # and the clip with nothing inserted is not a take at all
+    assert skipped == {"silent": 1, "no_processed_audio": 1, "other_languages": 0}  # and the clip with nothing inserted is not a take at all
     info = sf.info(io.BytesIO(takes[0]["wav"]))
     assert (info.samplerate, info.channels, info.subtype) == (16000, 1, "PCM_16")
     assert export.fingerprint(root) == export.fingerprint(tmp_path / "export/.")
@@ -29,10 +29,15 @@ def test_takes_are_the_dictations_and_say_it_again_clips_with_their_corrected_te
 
 def test_a_format_2_export_has_each_dictations_language_and_format_1_is_english(tmp_path):
     root = write_export(tmp_path / "v2", [{"text": "Здравей.", "language": "bg", "respeaks": ["свят"]}, {"text": "Hello."}], format=2)
-    takes, _ = export.read(root)
-    assert [(t["id"], t["language"]) for t in takes] == [("d0", "bg"), ("d0-respeak-1", "bg"), ("d1", "en")]
+    takes, skipped = export.read(root, "bg")
+    assert [(t["id"], t["language"]) for t in takes] == [("d0", "bg"), ("d0-respeak-1", "bg")] and skipped["other_languages"] == 1
+    takes, skipped = export.read(root)
+    assert [t["id"] for t in takes] == ["d1"] and skipped["other_languages"] == 2
     takes, _ = export.read(write_export(tmp_path / "v1", [{"text": "Hello."}]))
     assert [t["language"] for t in takes] == ["en"]
+    # Another language's silent take counts as another language's, never as this run's silence.
+    _, skipped = export.read(write_export(tmp_path / "silent", [{"text": "Тихо.", "language": "bg", "silent": True}, {"text": "Hi."}], format=2))
+    assert skipped == {"silent": 0, "no_processed_audio": 0, "other_languages": 1}
 
 
 @pytest.mark.parametrize("problem", ["escape", "missing", "empty_reference", "duplicate", "format", "no_language", "bad_language"])

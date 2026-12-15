@@ -190,7 +190,7 @@ func modelPackageValidationChecksHashesRuntimeBaseNameAndPaths(runtime: String) 
     json["format"] = 2; json["language"] = "bg"; try write()
     #expect(try ModelFiles.validate(root, catalog: multilingual, existingNames: []).heard == "bg")
     #expect(throws: (any Error).self) { _ = try ModelFiles.validate(root, catalog: catalog, existingNames: []) }
-    for language in ["de", "ja", "mixed"] {
+    for language in ["de", "ja", "mixed", "en"] {
         json["language"] = language; try write()
         #expect(throws: (any Error).self) { _ = try ModelFiles.validate(root, catalog: multilingual, existingNames: []) }
     }

@@ -130,8 +130,8 @@ public struct ModelPackage: Codable, Sendable, Identifiable {
     public var id: String { name }
     /// The language it hears: its own, or English for format 1.
     public var heard: String { language ?? Language.english }
-    /// Format 1 names no language; format 2 names one.
-    public var knownFormat: Bool { format == 1 && language == nil || format == 2 && language != nil }
+    /// Format 1 names no language (English); format 2 names another.
+    public var knownFormat: Bool { format == 1 && language == nil || format == 2 && language.map { $0 != Language.english } == true }
     public struct File: Codable, Sendable {
         public let path: String
         public let bytes: Int64

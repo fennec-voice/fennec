@@ -168,9 +168,7 @@ def train(folder: Path, base: str, name: str, *, language: str = "en", log=print
                 raise ValueError(f"'{name}' was trained in '{manifest.get('language', 'en')}'; pick a new name to train in '{language}'.")
             log(f"'{name}' is already trained: {local_dir}")
             return manifest
-    takes, skipped = export.read(folder)
-    skipped["other_languages"] = sum(t["language"] != language for t in takes)
-    takes = [t for t in takes if t["language"] == language]
+    takes, skipped = export.read(folder, language)
     selection, selected = export.select(
         takes, skipped, {"path": str(folder.expanduser().resolve()), "manifest_sha256": export.fingerprint(folder)}, language)
     log(f"uploading the audio of {len(selection['train'])} training, {len(selection['dev'])} dev and "

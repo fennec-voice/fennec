@@ -172,7 +172,8 @@ import Testing
     let output = f.root.appendingPathComponent("export")
     try f.store.export(to: output)
     let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: output.appendingPathComponent("manifest.json"))) as! [String: Any]
-    #expect(manifest["format"] as? Int == 2 && (manifest["dictations"] as? [[String: Any]])?.first?["language"] as? String == "en")
+    #expect(manifest["format"] as? Int == 2)
+    #expect((manifest["dictations"] as? [[String: Any]])?.first?["language"] as? String == "en")
     let dictations = manifest["dictations"] as! [[String: Any]]
     #expect(dictations.count == 1)
     #expect(dictations[0]["final_text"] as? String == "right words")

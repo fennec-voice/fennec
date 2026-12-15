@@ -34,11 +34,12 @@ def validate_name(value: str, label: str) -> None:
         raise ValueError(f"Invalid {label}: expected a nonempty name without path separators")
 
 
-def read(folder: Path) -> tuple[list[dict], dict]:
-    """The export's takes, each `{id, text, language, wav}` (16 kHz mono WAV
-    bytes of its processed audio), and skip counts. A say-it-again clip is a
-    take of its own, its inserted text the reference, in its dictation's
-    language. Format 1 is all English. The whole export is validated first."""
+def read(folder: Path, language: str = "en") -> tuple[list[dict], dict]:
+    """The export's takes in `language`, each `{id, text, language, wav}`
+    (16 kHz mono WAV bytes of its processed audio), and skip counts, the other
+    languages' takes among them. A say-it-again clip is a take of its own, its
+    inserted text the reference, in its dictation's language. Format 1 is all
+    English. The whole export is validated first."""
     folder = folder.expanduser().resolve()
     manifest = json.loads((folder / "manifest.json").read_bytes())
     if (not isinstance(manifest, dict) or type(manifest.get("format")) is not int or manifest["format"] not in (1, 2)
@@ -48,8 +49,8 @@ def read(folder: Path) -> tuple[list[dict], dict]:
     for parent in manifest["dictations"]:
         if not isinstance(parent, dict) or not isinstance(parent.get("respeaks", []), list):
             raise ValueError("Invalid dictation or respeaks")
-        language = parent.get("language") if manifest["format"] == 2 else "en"
-        if not isinstance(language, str) or not LANGUAGE.fullmatch(language):
+        spoken = parent.get("language") if manifest["format"] == 2 else "en"
+        if not isinstance(spoken, str) or not LANGUAGE.fullmatch(spoken):
             raise ValueError(f"Invalid language for {parent.get('id')}")
         for index, entry in enumerate([parent, *parent.get("respeaks", [])]):
             if not isinstance(entry, dict):
@@ -70,9 +71,12 @@ def read(folder: Path) -> tuple[list[dict], dict]:
                         or not relative.startswith("audio/") or not (folder / relative).resolve().is_relative_to(folder)):
                     raise ValueError(f"Unsafe processed_audio path for {identifier}")
                 check_wav(folder / relative, relative)
-            entries.append((identifier, text, language, relative))
-    takes, skipped = [], {"silent": 0, "no_processed_audio": 0}
-    for identifier, text, language, relative in entries:
+            entries.append((identifier, text, spoken, relative))
+    takes, skipped = [], {"silent": 0, "no_processed_audio": 0, "other_languages": 0}
+    for identifier, text, spoken, relative in entries:
+        if spoken != language:
+            skipped["other_languages"] += 1
+            continue
         if relative is None:
             skipped["no_processed_audio"] += 1
             continue
