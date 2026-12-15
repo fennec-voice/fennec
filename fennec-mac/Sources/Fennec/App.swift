@@ -116,8 +116,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.button?.toolTip = "Fennec · \(GlobalShortcut.label) to dictate"
         dictation.showPanel = { [weak self] frame in self?.showPanel(frame: frame) }
         dictation.hidePanel = { [weak self] in self?.hidePanel() }
-        // Its voice test closes, and the mix's, which no longer matches.
-        dictation.languageRemoved = { [weak self] in self?.voiceTests[$0]?.window.close(); self?.voiceTests[Language.mixed]?.window.close() }
+        // Its voice test closes, and the mix's, which no longer matches; a tune on its past dictations stops sending them.
+        dictation.languageRemoved = { [weak self] removed in
+            self?.voiceTests[removed]?.window.close(); self?.voiceTests[Language.mixed]?.window.close()
+            if let tune = self?.tune, tune.language == removed { tune.startNew() }
+        }
         observation = dictation.objectWillChange.sink { [weak self] in
             DispatchQueue.main.async { self?.updateStatus(); self?.resizePanel() }
         }

@@ -96,7 +96,11 @@ final class Tune: ObservableObject {
         load()
     }
     /// New tune…: a fresh tune in `language`; an unfinished one stays paused on its card.
-    func startNew(_ language: String = Language.english) { self.language = language; reset() }
+    func startNew(_ language: String = Language.english) {
+        // Another language starts from every model that hears it.
+        if language != self.language { unticked = [] }
+        self.language = language; reset()
+    }
     /// End on its card: from 10 compared it finishes with the ranking so far, not used; before that it is removed.
     func end(_ id: String) async {
         if tuneID == id, screen == .comparing { pause() }

@@ -70,9 +70,10 @@ private struct TuneCard: View {
                     if offersUse { Button("Use these models…") { Navigate.to(.tuneResults(tune.id)) }.buttonStyle(FennecButtonStyle(.primary)) }
                 } else {
                     Spacer()
-                    Button("End") { if tune.compared >= VoiceRanking.minimum { Navigate.to(.endTune(tune.id)) } else { removing = true } }.buttonStyle(FennecButtonStyle())
+                    // While its language is gone its dictations aren't to be had, so End couldn't finish it.
+                    Button("End") { if tune.compared >= VoiceRanking.minimum { Navigate.to(.endTune(tune.id)) } else { removing = true } }.buttonStyle(FennecButtonStyle()).disabled(gone)
                     Button("Continue") { Navigate.to(.continueTune(tune.id)) }.buttonStyle(FennecButtonStyle(.primary)).disabled(gone)
-                    if gone { InfoButton("\(tune.language == Language.mixed ? "This mix" : Language.name(tune.language)) is no longer one of your languages. Add it again in Settings to continue.", label: "Why Continue is off") }
+                    if gone { InfoButton("\(tune.language == Language.mixed ? "This mix" : Language.name(tune.language)) is no longer one of your languages. Add it again in Settings to continue or end it.", label: "Why Continue and End are off") }
                 }
             }
         }

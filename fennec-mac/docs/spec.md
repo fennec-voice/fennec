@@ -2087,8 +2087,8 @@ Bulgarian one heard as English, then heard again as Bulgarian with ⌘L,
 which makes Bulgarian the dictation language; a mixed one, a click on
 Mixed while listening; and, after the menu's Dictate In
 set English again, an English one heard again as Bulgarian and stopped
-with Esc. Then Dictations, with For training later on the two not heard
-as English, and Models. `--audio` holds the four takes in that order;
+with Esc. Then Dictations, with the Bulgarian one For training and the
+mixed one For training later, and Models. `--audio` holds the four takes in that order;
 the cassette's were made with ElevenLabs Multilingual v2 through
 OpenRouter's `/api/v1/audio/speech`.
 
@@ -2235,6 +2235,7 @@ keys or displays they name.
 - [ ] Adding a language opens New tune… with it and A voice test; its first voice test asks the combining LLM for its phrases once, sending none of the speaker's data, keeps them with at least 20 usable phrases and offers Try again otherwise; a later tune reuses them. The voice test in Bulgarian records those phrases, ranks only the cloud models the key can use that hear Bulgarian, asks each in Bulgarian and keeps its takes apart from English's; with none it says so; Use these models for Bulgarian sets exactly the ticked models as Bulgarian's, and closing or Not now changes no models.
 - [ ] Live, with the owner's voice: a Bulgarian voice test settles, and Bulgarian dictations afterwards go to the models it chose.
 - [ ] In Review, the pop-up button shows the dictation's own language; ⌘L and a choice hear it again, replace the review and change the dictation language; Esc or a failure leaves the review as it was; nothing runs while the menu is only open.
+- [ ] With a language removed in Settings, a tune on its past dictations stops sending them; its paused card's Continue and End are off until the language is added again. Home's Tune suggestion counts English dictations and English tunes only.
 - [ ] A dictation in a language a model can be trained in reads For training and scores only that language's models: its Models table, its hints, Words you had to fix and Tune on its past dictations, never English's Home or score; a Mixed one, or one in a language no training base hears, reads For training later and is in no score, tune, export, Fennec server session or speech for training. Removing the language in Settings makes its dictations wait again.
 - [ ] The gallery draws Listening with the segmented control and Review with the pop-up button; VoiceOver reads the control as Dictation language with its selection.
 - [ ] Live, with the owner's voice: with Bulgarian added and the dictation language English, English dictations are heard exactly as before; a Bulgarian and a mixed dictation heard as English come out right after hearing them again as Bulgarian and as Mixed.
@@ -2301,7 +2302,7 @@ keys or displays they name.
 ### Wizards
 
 - [ ] Tuning lists Setup's voice test and every later tune, two cards a row in the 1000 pt window, the unfinished one first, then newest first, each with its language, source, date, how far it got and its recommendation in short (the names behind its ⓘ); the cards survive relaunch and don't change when their dictations or takes are deleted.
-- [ ] New tune… offers only English for Past dictations, and that only from 10 usable dictations; starting or continuing a tune pauses the one running; Continue opens it where it was (off while its language or mix is gone), and End finishes it from 10 compared or removes it before.
+- [ ] New tune… offers Past dictations only for a language a model can be trained in, and only from 10 usable dictations in it; starting or continuing a tune pauses the one running; Continue opens it where it was (off while its language or mix is gone), and End finishes it from 10 compared or removes it before.
 - [ ] Finishing a tune changes no models; only the newest finished tune of a language or mix whose top 4 differs from the models in use offers Use these models…, which opens its stored Results with its top 4 ticked, without Back and without struck-through models, and Use these models there sets exactly the ticked models and marks the card Used; older ones add · Replaced. A card's figures and recommendation don't change when models are changed by hand or its dictations are deleted.
 - [ ] A finished tune's Run again starts a new tune on the same dictations (in order, all of them) or the same set's kept takes, asks every model again and ranks only the new answers; a model whose request times out while the others answer hears nothing on that dictation and Tune goes on.
 - [ ] A paused tune on past dictations continues at the dictations it hasn't compared, across relaunch, counting those every chosen model had already answered.

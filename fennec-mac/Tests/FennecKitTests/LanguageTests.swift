@@ -649,6 +649,8 @@ import Testing
     #expect(try f.store.sessionTakes().map(\.id) == [english.id] && f.store.sessionTakes(language: "bg").map(\.id) == [bulgarian.id])
     let all = try f.store.recordings()
     #expect(Suggestions(recordings: all).minutes == english.duration / 60 && Suggestions(recordings: all, language: "bg").minutes == bulgarian.duration / 60)
+    // Tune and Dictate count each language's own dictations.
+    #expect(Suggestions(recordings: all).dictations == 1 && Suggestions(recordings: all, language: "bg").dictations == 1)
 }
 
 @Test @MainActor func aLanguageCanBeTrainedWhileItIsTheSpeakersAndTunedOnItsOwnPastDictations() throws {

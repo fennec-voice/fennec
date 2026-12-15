@@ -51,7 +51,8 @@ public struct Suggestions: Equatable, Sendable {
 
     /// `own`: the models of your voice in `language`, whose speech for training this counts.
     public init(recordings: [Recording], own: [Own] = [], postponed: Postponed = .init(), session: Session = .init(), language: String = Language.english) {
-        let approved = recordings.filter { $0.isApproved && !$0.isTrainingSpeech }
+        // Its language's: Tune and Dictate count the dictations a tune of it could compare.
+        let approved = recordings.filter { $0.isApproved && !$0.isTrainingSpeech && $0.language == language }
         let training = recordings.filter { $0.trains && $0.language == language }
         let newest = own.max { $0.createdAt < $1.createdAt }
         dictations = approved.count

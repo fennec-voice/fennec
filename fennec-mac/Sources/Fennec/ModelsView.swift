@@ -348,7 +348,7 @@ private struct ModelDetails: View {
                     }
                 } }
                 if let against, let count = against[model.id]?.count, count > 0 {
-                    line("On the same \(count)", ([model.id] + models.active.filter { $0.hears(model.languages?.first ?? Language.english) }.map(\.id) + [Store.guess]).compactMap { id in
+                    line("On the same \(count)", ([model.id] + dictation.models(for: model.languages?.first ?? Language.english).map(\.id) + [Store.guess]).compactMap { id in
                         against[id]?.wer.map { "\(id == model.id ? "This model" : id == Store.guess ? "Combined" : models.catalog.first { $0.id == id }?.name ?? id) \(percent($0))" }
                     }.joined(separator: " · "))
                 }

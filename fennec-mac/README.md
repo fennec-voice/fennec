@@ -71,8 +71,8 @@ Dictating › Languages, which opens a voice test on **Tuning** to pick the mode
 that hear you best in it, on phrases the combining LLM writes for that language; then
 choose what you dictate in from the menu's
 **Dictate In** or in the panel while listening, and press **⌘L** in the
-review to hear a dictation again as another. For now only English
-dictations train your own model. Fennec keeps its database, recordings and models in
+review to hear a dictation again as another. Dictations in a language a
+model can be trained in train your own model of it; mixed ones wait. Fennec keeps its database, recordings and models in
 `~/Library/Application Support/Fennec`; quit it before backing that folder up.
 
 ## Develop

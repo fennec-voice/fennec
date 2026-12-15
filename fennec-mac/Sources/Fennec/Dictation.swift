@@ -295,7 +295,7 @@ final class Dictation: ObservableObject {
     private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
         let own = own(Language.english, packages, enabled)
         // Counted from Setup, Not now or the last finished tune on past dictations, used or not.
-        let tuned = tunes.filter { $0.source == .dictations }.compactMap(\.finishedAt).max()
+        let tuned = tunes.filter { $0.source == .dictations && $0.language == Language.english }.compactMap(\.finishedAt).max()
         let tune = [defaults.string(forKey: DefaultsKey.tunedAt), defaults.string(forKey: DefaultsKey.tuneNotNow), tuned].compactMap(\.self).max()
         let next = Suggestions(recordings: history, own: own, postponed: .init(tune: tune, train: defaults.string(forKey: DefaultsKey.trainNotNow), turnOn: defaults.string(forKey: DefaultsKey.turnOnNotNow),
                                                                               download: defaults.string(forKey: DefaultsKey.downloadNotNow)), session: serverSession)
