@@ -27,7 +27,7 @@ struct TrainingView: View {
                     card("With the command line", info: "fennec-trainer trains a model from the export on your own machine and makes a package to import here.") {
                         Spacer(minLength: 0)
                         HStack(spacing: Spacing.s) {
-                            Button("Export for training…") { do { try exportForTraining(dictation.store) } catch { self.error = error.localizedDescription } }.buttonStyle(FennecButtonStyle())
+                            Button("Export for training…") { Task { do { try await exportForTraining(dictation) } catch { self.error = error.localizedDescription } } }.buttonStyle(FennecButtonStyle())
                             Button("Import a trained model…") { importTrainedModel(models) }.buttonStyle(FennecButtonStyle()).disabled(models.importing)
                         }
                     }

@@ -53,15 +53,14 @@ public struct Suggestions: Equatable, Sendable {
         let approved = recordings.filter { $0.isApproved && !$0.isTrainingSpeech }
         let training = recordings.filter(\.trains)
         let newest = own.max { $0.createdAt < $1.createdAt }
-        func minutes(_ takes: [Recording]) -> Double { takes.reduce(0) { $0 + $1.duration } / 60 }
         dictations = approved.count
         sinceTune = approved.count { $0.createdAt > postponed.tune ?? "" }
         self.newest = newest
-        learnedFrom = newest.map { cut in minutes(training.filter { $0.createdAt < cut.createdAt }) } ?? 0
+        learnedFrom = newest.map { cut in Self.duration(training.filter { $0.createdAt < cut.createdAt }) } ?? 0
         let new = newest.map { cut in training.filter { $0.createdAt >= cut.createdAt } } ?? training
-        self.minutes = minutes(new)
+        self.minutes = Self.duration(new)
         let target = Self.target(newest: newest, learnedFrom: learnedFrom)
-        let trainDue = self.minutes >= target && minutes(new.filter { $0.createdAt > postponed.train ?? "" }) >= (postponed.train == nil ? 0 : Self.trainMinutes)
+        let trainDue = self.minutes >= target && Self.duration(new.filter { $0.createdAt > postponed.train ?? "" }) >= (postponed.train == nil ? 0 : Self.trainMinutes)
         if approved.count < Self.tuneDictations { next = .dictate }
         else if let ready = session.ready, ready.id != postponed.download { next = .download(ready.name) }
         else if let newest, !newest.on, newest.id != postponed.turnOn { next = .turnOn(newest.name) }
@@ -70,6 +69,11 @@ public struct Suggestions: Equatable, Sendable {
         else { next = nil }
     }
 
+    /// Takes' length, in minutes.
+    static func duration(_ takes: [Recording]) -> Double { takes.reduce(0) { $0 + $1.duration } / 60 }
+    /// Speech for training later in another language, in minutes: its dictations for training, training speech included
+    /// (spec › Record training speech). It counts for nothing else until Fennec trains in it.
+    public static func waitingMinutes(_ recordings: [Recording], language: String) -> Double { duration(recordings.filter { $0.forTraining(in: language) }) }
     /// The minutes the loop's bar fills toward: 30, then as many as the newest model learned from.
     public var target: Double { Self.target(newest: newest, learnedFrom: learnedFrom) }
     /// 30 minutes before a model of your voice; after one, as many new minutes as it learned from (30 again for a model

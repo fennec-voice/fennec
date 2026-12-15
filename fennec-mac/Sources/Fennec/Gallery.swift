@@ -120,7 +120,7 @@ enum Gallery {
     }
     /// The voice test in Bulgarian, on the catalog's cloud models that hear it: its first Introduction with the phrases
     /// written, the same with no model the key can use that hears it, with no key saved, and Results after 19 kept phrases whose made-up transcripts each model
-    /// mishears in its own share. The phrases are English's, saved as Bulgarian's: no screen here shows their text.
+    /// mishears in its own share; then Record training speech in Bulgarian. The phrases are English's, saved as Bulgarian's.
     @MainActor private static func languageScreens(models: [Model]) throws -> [(String, () -> AnyView)] {
         let (root, defaults) = scratch(), entries = offline(models), cloud = entries.filter { $0.isCloud && $0.hears("bg") }
         let dictation = try Dictation(store: Store(root: root), models: Models(root: root, entries: entries, defaults: defaults, prepareAtLaunch: false), defaults: defaults), store = dictation.store
@@ -148,8 +148,26 @@ enum Gallery {
         func screen(_ test: VoiceTest, _ prepare: @escaping () -> Void = {}) -> () -> AnyView {
             { prepare(); return AnyView(VoiceTestStep(voiceTest: test, dictation: test.dictation).frame(width: 880, height: 720)) }
         }
+        // Record training speech in Bulgarian, with English also offered: its introduction once the sentences are written
+        // (the test phrases again), the LLM having failed to write them, and a session after three kept minutes.
+        for written in [other.store, store] { try written.saveTrainingSentences(phrases, language: "bg", writtenBy: ["llm": "gallery", "prompt": VoiceTest.sentencesPrompt]) }
+        for phrase in phrases.prefix(3) {
+            let take = try store.beginRecording(microphone: microphone, targetName: "Training speech", targetBundleID: Store.trainingSpeech, language: "bg")
+            _ = try finish(store, take, seconds: 60); try store.keepTrainingTake(take.id, text: phrase.text)
+        }
+        dictation.refreshHistory()
+        let firstTraining = try VoiceTest(dictation: other, defaults: defaults, training: true, language: "bg")
+        let unwritten = try VoiceTest(dictation: unkeyed, defaults: defaults, training: true, language: "bg")
+        let training = try VoiceTest(dictation: dictation, defaults: defaults, training: true, language: "bg")
+        unwritten.writePhrases()
+        for _ in 0..<600 where unwritten.writing { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        func trainingScreen(_ test: VoiceTest, _ prepare: @escaping () -> Void = {}) -> () -> AnyView {
+            { prepare(); return AnyView(RecordTrainingView(voiceTest: test, dictation: test.dictation, steps: [], current: 0, back: {}, done: {}, languages: ["en", "bg"]).frame(width: 880, height: 720)) }
+        }
         return [("voice-test-bg-1-introduction", screen(fresh)), ("voice-test-bg-1-no-model", screen(none)), ("voice-test-bg-1-no-key", screen(noKey)),
-                ("voice-test-bg-2-results", screen(results) { results.session = true; results.showResults() })]
+                ("voice-test-bg-2-results", screen(results) { results.session = true; results.showResults() }),
+                ("training-bg-1-introduction", trainingScreen(firstTraining)), ("training-bg-1-not-written", trainingScreen(unwritten)),
+                ("training-bg-2-session", trainingScreen(training) { training.startTraining() })]
     }
     /// Tune on 24 dictations of the test phrases, by four cloud models in use that heard each one as it was dictated.
     /// Start, Models to compare and Comparing share a data folder where the other models heard the 11 Tune sends first and

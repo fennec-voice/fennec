@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 
 extension Store {
-    /// `language`: the dictation language, or a voice test take's set's; training speech is English.
+    /// `language`: the dictation language, a voice test take's set's, or the language training speech is recorded in.
     public func beginRecording(microphone: Microphone, targetName: String, targetBundleID: String, language: String = Language.english) throws -> Recording {
         let id = UUID().uuidString
         let date = String(now().prefix(10))
@@ -205,6 +205,30 @@ extension Store {
                     [.text(id), .text(text), .integer(sqlite3_last_insert_rowid(db)), .text(now())])
             try run("UPDATE recordings SET status = 'approved' WHERE id = ?", [.text(id)])
         }
+    }
+
+    /// Another language's training sentences, as the combining LLM wrote them once (spec › Record training speech), or nil
+    /// before they are written. Kept in `training-sentences/<code>.json` with the LLM and prompt that wrote them.
+    public func trainingSentences(_ language: String) throws -> [TestPhrase]? {
+        let file = try url(for: try Self.sentencesPath(language))
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        guard let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any], object["format"] as? Int == 1,
+              object["language"] as? String == language, let sentences = object["sentences"] as? [Any] else {
+            throw FennecError("The training sentences are invalid.")
+        }
+        return try TestPhrase.read(JSONSerialization.data(withJSONObject: sentences))
+    }
+    public func saveTrainingSentences(_ sentences: [TestPhrase], language: String, writtenBy: [String: String]) throws {
+        let file = try url(for: try Self.sentencesPath(language))
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let object: [String: Any] = ["format": 1, "language": language, "created_at": now(), "written_by": writtenBy,
+                                     "sentences": try JSONSerialization.jsonObject(with: JSONEncoder().encode(sentences))]
+        try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).write(to: file, options: .atomic)
+    }
+    private static func sentencesPath(_ language: String) throws -> String {
+        guard language != Language.english, language != Language.mixed, !language.isEmpty,
+              language.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == "-") }) else { throw FennecError("No training sentences are written for \(language).") }
+        return "training-sentences/\(language).json"
     }
 
     /// Undo of Keep, Remove and Replace: the take is set aside (cancelled) with its audio, and the sentence's final and

@@ -31,7 +31,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
 - `Sources/FennecKit/`: the library the tests exercise.
   - `Store.swift`: opening SQLite, the schema and its migrations, the query
     helpers and crash recovery. Its extensions: `Store+Recordings.swift`,
-    recordings (with their use, To check flag and language), transcripts,
+    recordings (with their use, To check flag and language), another
+    language's training sentences (`training-sentences/`), transcripts,
     finals (Dictations' Save among them) and older corrections; `Store+Scoring.swift`, results, scores, words you had
     to fix, the test sets (each in its language) and the speaker's models' held-out dictations; `Store+Export.swift`, the export, deletion and
     its journal; `Store+Server.swift`, a Fennec server session's takes and
@@ -92,7 +93,7 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     screen is built from and the number formats; colours come from
     `Palette` or the system, never literals.
   - `Gallery.swift` (debug builds only): `--gallery <dir>` renders every
-    component and Setup's, the voice test in another language's, Tune's and Tuning's, the panel's and the window's (the session
+    component and Setup's, the voice test and training speech in another language's, Tune's and Tuning's, the panel's and the window's (the session
     card in each state among them)
     screens to PNGs in light, dark and Increase Contrast: `sh build.sh debug`, then
     `.build/debug/Fennec --gallery <dir>`.
@@ -108,13 +109,15 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     `ExplainerView.swift`: the explainer's locked-down web view.
   - `Explainer/`: the explainer web page, bundled as a folder.
   - `VoiceTest.swift`: the voice test and training speech engine, in English,
-    another language or a mix, whose phrases it has the combining LLM write
-    once; a voice test is a tune, on earlier takes or new ones.
+    another language or a mix, whose phrases (and another language's
+    training sentences, one request per category) it has the combining LLM
+    write once; a voice test is a tune, on earlier takes or new ones.
   - `Ranking.swift`: what Setup and Tune share: `LiveRanking`, the live
     ranking, its panel and rows, Recorded enough?, `ResultsTable` and
     `ModelPicker`.
-  - `RecordTrainingViews.swift`: Record training speech: introduction,
-    session, Finished and the speech card.
+  - `RecordTrainingViews.swift`: Record training speech: its window's
+    session per language (`TrainingSpeech`), introduction, session, Finished
+    and the speech card (another language's waiting, `SpeechWaiting`).
   - `Tune.swift`, `TuneViews.swift`: Tune: Start, Models to compare,
     Comparing and Results, a finished tune's Results opened from its card
     (`StoredResults`), and `KeyStatus`, the key's lines it shares with a tune
@@ -149,8 +152,9 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
   - `RubyPortrait.swift`: Ruby, the vector parts in `Resources/Ruby/` drawn
     as native paths and animated.
   - `Prompts.swift`: the bundled and saved combining prompts.
-  - `Resources/`: the catalog, the combining prompt and the one that writes
-    another language's or a mix's voice test phrases (`prompts/`), the test and training
+  - `Resources/`: the catalog, the combining prompt and the ones that write
+    another language's or a mix's voice test phrases and another language's
+    training sentences (`prompts/`), the test and training
     sets, Ruby's rig and artwork, and the runtimes' and Whisper normalizer's licences.
 - `Scenarios/`: end-to-end visual runs of the debug app with XCUITest
   (an Xcode project with only a UI test target, `run.sh` and the

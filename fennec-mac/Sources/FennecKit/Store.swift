@@ -52,9 +52,11 @@ public struct Recording: Identifiable, Sendable {
     }
     /// An approved dictation (pasted or copied) or training speech: the speaker's final text is its reference.
     public var isApproved: Bool { status == .approved && finalText != nil && parentID == nil }
-    /// Trained on: approved, For training, not to check and heard as English; one not heard as English waits for training
-    /// in other languages, treated as Left out everywhere.
-    public var trains: Bool { isApproved && use == .training && toCheck == nil && language == Language.english }
+    /// For training in `language`: approved, For training, not to check and in that language.
+    public func forTraining(in language: String) -> Bool { isApproved && use == .training && toCheck == nil && self.language == language }
+    /// Trained on: for training in English; one in another language waits for training in other languages, treated as
+    /// Left out everywhere.
+    public var trains: Bool { forTraining(in: Language.english) }
     /// Sent to a Fennec server: trained on, or To check because the text was rewritten or the recording recovered.
     public var sends: Bool { trains || (language == Language.english && (toCheck == .rewrote || toCheck == .recovered)) }
     /// Scores the models: trained on and not training speech.

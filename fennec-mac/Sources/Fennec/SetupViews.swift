@@ -217,7 +217,6 @@ private struct VoiceIntroduction: View {
         .onAppear { microphone.refresh() }
         // Another language's phrases are written once it can be tested; a failure waits for Try again.
         .task(id: canWrite) { if canWrite && !voiceTest.notWritten { voiceTest.writePhrases() } }
-        .onChange(of: voiceTest.notWritten) { _, failed in if failed { AccessibilityNotification.Announcement("Fennec couldn’t write the phrases.").post() } }
     }
     /// Another language: the key's trouble, no model, or the cost and the phrases being written.
     @ViewBuilder private var lines: some View {
@@ -233,13 +232,7 @@ private struct VoiceIntroduction: View {
                         Text("Your audio goes through OpenRouter to each model’s lab.")
                     }
                 }.font(.system(size: 15))
-                if voiceTest.writing {
-                    HStack(spacing: Spacing.s) { Glyph(kind: .running); Text("Writing your phrases…").font(.system(size: 15)) }.accessibilityElement(children: .combine)
-                } else if voiceTest.notWritten {
-                    StatusLine(kind: .failed, text: "Fennec couldn’t write the phrases")
-                    // Try again on ⌘R too, while it is the default button.
-                    Button("Try again", action: voiceTest.writePhrases).keyboardShortcut("r", modifiers: .command).hidden().frame(width: 0, height: 0)
-                }
+                WritingLine(voiceTest: voiceTest, noun: "phrases")
             }
         }.frame(minHeight: 44, alignment: .topLeading)
     }
@@ -461,5 +454,23 @@ private struct DoneStep: View {
                 }.accessibilityElement(children: .combine)
             }.padding(.top, Spacing.s)
         }.onAppear { access.refresh() }
+    }
+}
+
+/// Another language's phrases or training sentences being written by the combining LLM, or the failure with Try again ⌘R
+/// (the default button says it too), announced to VoiceOver.
+struct WritingLine: View {
+    @ObservedObject var voiceTest: VoiceTest
+    let noun: String
+    var body: some View {
+        Group {
+            if voiceTest.writing {
+                HStack(spacing: Spacing.s) { Glyph(kind: .running); Text("Writing your \(noun)…").font(.system(size: 15)) }.accessibilityElement(children: .combine)
+            } else if voiceTest.notWritten {
+                StatusLine(kind: .failed, text: "Fennec couldn’t write the \(noun)")
+                Button("Try again", action: voiceTest.writePhrases).keyboardShortcut("r", modifiers: .command).hidden().frame(width: 0, height: 0)
+            }
+        }
+        .onChange(of: voiceTest.notWritten) { _, failed in if failed { AccessibilityNotification.Announcement("Fennec couldn’t write the \(noun).").post() } }
     }
 }
