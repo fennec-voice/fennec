@@ -86,22 +86,11 @@ struct SpeechEnough: View {
     }
 }
 
-/// The speech card of the language being recorded: English's Enough speech to train?, or another's minutes for training
-/// later against the same 30-minute mark.
+/// The speech card of the language being recorded: its Enough speech to train?, against its own models of your voice.
 private struct SpeechCard: View {
     @ObservedObject var voiceTest: VoiceTest
     @ObservedObject var dictation: Dictation
-    var body: some View {
-        if voiceTest.language == Language.english { SpeechEnough(suggestions: dictation.suggestions) }
-        else {
-            let name = Language.name(voiceTest.language), mark = Int(Suggestions.trainMinutes)
-            SpeechMeter(label: "Speech in \(name) for training later", word: nil, minutes: voiceTest.waitingMinutes, mark: Suggestions.trainMinutes,
-                        since: nil, help: "About speech for training later") {
-                Text("Fennec can’t train a model in \(name) yet. Your dictations in \(name) marked For training, and every sentence you keep here, wait for it.")
-                Text("The mark is \(mark) minutes, enough for a first model.")
-            }
-        }
-    }
+    var body: some View { SpeechEnough(suggestions: dictation.suggestions(voiceTest.language)) }
 }
 
 /// A speech card: its label, the word (or none), the minutes against the mark, a "?" and the bar with the mark at half.

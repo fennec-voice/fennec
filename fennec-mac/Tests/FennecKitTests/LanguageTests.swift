@@ -211,8 +211,8 @@ import Testing
     let bulgarian = try f.dictation([("A", "zdravei"), ("B", "zdravei")], final: "Здравей")
     try f.store.setLanguage(bulgarian.id, "bg")
     let take = try f.recording(bulgarian.id)
-    #expect(take.use.name(heardAs: take.language) == "For training later")
-    #expect(Use.training.name(heardAs: "en") == "For training")
+    #expect(take.useName == "For training later" && take.trainingName == "For training later")
+    #expect(try f.recording(english.id).useName == "For training")
     #expect(!take.trains && !take.scores && !take.sends)
     #expect(try f.store.testRecordings(sets: [TestSet.dictationsID]).map(\.id) == [english.id])
     #expect(try f.store.testSets().first?.count == 1)
@@ -232,7 +232,7 @@ import Testing
     #expect(Set((all["dictations"] as! [[String: Any]]).map { "\($0["id"]!) \($0["language"]!)" }) == ["\(english.id) en", "\(bulgarian.id) bg"])
     // Left out, it reads Left out.
     try f.store.setUse([bulgarian.id], .leftOut)
-    #expect(Use.leftOut.name(heardAs: "bg") == "Left out")
+    #expect(try f.recording(bulgarian.id).useName == "Left out")
 }
 
 @Test @MainActor func theCatalogListsLanguagesOnlyBeyondEnglishAndTheSpeakersModelsHearEnglish() throws {
@@ -618,4 +618,74 @@ import Testing
     let kept = try #require(TestPhrase.written(answer(good + bad), example: example))
     #expect(kept.count == 20 && kept.allSatisfy { $0.category == "prose" && $0.text.hasPrefix("Изречение") })
     #expect(TestPhrase.written(answer(Array(good.dropLast()) + bad), example: example) == nil)
+}
+
+// MARK: Each language trains and scores on its own (spec › Languages)
+
+@Test func aDictationTrainsAndScoresOnlyInItsOwnLanguageOnceAModelCanBeTrainedInIt() throws {
+    let f = try DataFixture(); defer { f.cleanup() }
+    let english = try f.dictation([("A", "send the report"), ("B", "send the report")], final: "send the report")
+    let bulgarian = try f.dictation([("A", "zdravei"), ("B", "Здравей")], final: "Здравей")
+    let mixed = try f.dictation([("A", "hello"), ("B", "hello")], final: "Hello, здравей")
+    sql(f.root, """
+        UPDATE recordings SET language = 'bg' WHERE id = '\(bulgarian.id)'; UPDATE transcriptions SET language = 'bg' WHERE recording_id = '\(bulgarian.id)';
+        UPDATE recordings SET language = 'mixed' WHERE id = '\(mixed.id)'; UPDATE transcriptions SET language = 'mixed' WHERE recording_id = '\(mixed.id)';
+        """)
+    // Until a model can be trained in Bulgarian, it waits.
+    #expect(try !f.recording(bulgarian.id).trains && f.recording(bulgarian.id).useName == "For training later")
+    f.store.trainable = ["en", "bg"]
+    let take = try f.recording(bulgarian.id)
+    #expect(take.trains && take.scores && take.sends && take.useName == "For training")
+    // Mixed has no model to train: it stays For training later.
+    #expect(try !f.recording(mixed.id).trains && f.recording(mixed.id).useName == "For training later")
+    // Each language's dictations score its models, and never another's.
+    #expect(try f.store.testRecordings(sets: [TestSet.dictationsID]).map(\.id) == [english.id])
+    #expect(try f.store.testRecordings(sets: [TestSet.dictationsID], language: "bg").map(\.id) == [bulgarian.id])
+    #expect(try f.store.testSets(language: "bg").first?.count == 1 && f.store.testSets().first?.count == 1)
+    let en = try f.store.scores(models: ["A", "B"], fair: false), bg = try f.store.scores(models: ["A", "B"], fair: false, language: "bg")
+    #expect(en["A"]?.count == 1 && en["A"]?.wer == 0 && bg["A"]?.count == 1 && bg["A"]?.wer == 1 && bg["B"]?.wer == 0)
+    #expect(try f.store.wordsFixed(language: "bg").fixed.count == 1 && f.store.wordsFixed().fixed.count == 1)
+    // A Fennec server session is in one language; its speech for training is counted per language.
+    #expect(try f.store.sessionTakes().map(\.id) == [english.id] && f.store.sessionTakes(language: "bg").map(\.id) == [bulgarian.id])
+    let all = try f.store.recordings()
+    #expect(Suggestions(recordings: all).minutes == english.duration / 60 && Suggestions(recordings: all, language: "bg").minutes == bulgarian.duration / 60)
+    // Tune and Dictate count each language's own dictations.
+    #expect(Suggestions(recordings: all).dictations == 1 && Suggestions(recordings: all, language: "bg").dictations == 1)
+}
+
+@Test @MainActor func aLanguageCanBeTrainedWhileItIsTheSpeakersAndTunedOnItsOwnPastDictations() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("fennec-test-\(UUID().uuidString)")
+    let suite = "fennec-test-\(UUID().uuidString)", defaults = try #require(UserDefaults(suiteName: suite))
+    defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
+    let f = DataFixture(root: root, store: try Store(root: root))
+    var whisper = Model(id: "whisper-large-v3", name: "Whisper large-v3", kind: "local", runtime: "whisper.cpp")
+    whisper.languages = ["en", "bg"]
+    let cloud = ["A", "B"].map { id in
+        var model = Model(id: id, name: id, kind: "cloud", provider: "test-fennec", model: id, pricePerMinute: 0.004)
+        model.languages = id == "A" ? ["en", "bg"] : nil
+        return model
+    }
+    defaults.set(["bg"], forKey: DefaultsKey.languages)
+    let models = try Models(root: root, entries: [whisper] + cloud, defaults: defaults, prepareAtLaunch: false)
+    for id in ["A", "B"] { models.states[id] = "Ready" }
+    let english = try f.dictation([("A", "send the report")], final: "send the report")
+    let bulgarian = try f.dictation([("A", "Здравей")], final: "Здравей")
+    sql(root, "UPDATE recordings SET language = 'bg' WHERE id = '\(bulgarian.id)'; UPDATE transcriptions SET language = 'bg' WHERE recording_id = '\(bulgarian.id)';")
+    let app = try Dictation(store: f.store, models: models, defaults: defaults, recorder: FakeCapture())
+    // Whisper large-v3, a training base, hears Bulgarian: its dictations train.
+    #expect(app.store.trainable == ["en", "bg"] && app.history.first { $0.id == bulgarian.id }?.trains == true)
+    // A tune on past Bulgarian dictations compares only those, and only the models that hear Bulgarian.
+    let tune = Tune(dictation: app, defaults: defaults)
+    tune.startNew("bg")
+    #expect(tune.usable.map(\.id) == [bulgarian.id] && tune.models.map(\.id) == ["A"])
+    tune.startNew()
+    #expect(tune.usable.map(\.id) == [english.id])
+    // A paused Bulgarian tune resumes in Bulgarian with what it compared, whatever language the engine was on.
+    let paused = try app.store.createTune(language: "bg", source: .dictations, models: ["A"])
+    try app.store.addTuneItem(paused, recording: bulgarian.id)
+    let resumed = Tune(dictation: app, defaults: defaults)
+    #expect(resumed.language == "bg" && resumed.tuneID == paused && resumed.compared.map(\.id) == [bulgarian.id])
+    // Bulgarian removed in Settings: its dictations wait again.
+    app.removeLanguage("bg")
+    #expect(app.store.trainable == ["en"] && app.history.first { $0.id == bulgarian.id }?.trains == false)
 }

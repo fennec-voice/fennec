@@ -36,11 +36,11 @@ extension Store {
     }
 
     /// What a session sends: approved dictations For training (training speech too) and those To check because the text
-    /// was rewritten or the recording recovered; never one no model answered or one not heard as English. Each with its newest final's text and
+    /// was rewritten or the recording recovered, in `language`; never one no model answered. Each with its newest final's text and
     /// version, whether that version was approved on the web before, and each model's newest answer.
-    public func sessionTakes() throws -> [SessionTake] {
+    public func sessionTakes(language: String = Language.english) throws -> [SessionTake] {
         let reviewed = Set(try query("SELECT recording_id || ' ' || text_version FROM reviewed_versions") { Self.string($0, 0) })
-        return try recordings().filter(\.sends).reversed().map { take in
+        return try recordings().filter { $0.sends && $0.language == language }.reversed().map { take in
             let version = try textVersions(take.id).first ?? Self.noText
             let processed = try latestProcessed(take.id)
             return SessionTake(id: take.id, createdAt: take.createdAt, text: take.finalText ?? "", textVersion: version, toCheck: take.toCheck,

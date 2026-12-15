@@ -32,6 +32,9 @@ struct ModelsView: View {
     private var languages: [String] { dictation.tunableLanguages }
     private var shown: String { languages.contains(language) ? language : Language.english }
     private var languageName: String { Language.name(shown, mix: dictation.languages) }
+    /// The shown language's dictations score its models: it is one a model can be trained in. Another (a mix, or one no
+    /// base hears) is ranked by its tunes alone.
+    private var scored: Bool { dictation.store.trainable.contains(shown) }
     /// Who runs on a dictation in it, as the dictation decides: Mixed's hear every language that is a choice.
     private func hears(_ model: Model) -> Bool { model.hears(shown, speaker: dictation.languageChoices.filter { $0 != Language.mixed }) }
     private var inUse: [Model] { dictation.models(for: shown) }
@@ -70,7 +73,7 @@ struct ModelsView: View {
             HStack(spacing: Spacing.s) {
                 Text("Models").font(.windowTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Tune…") { Navigate.to(.newTune(shown, shown == Language.english ? .dictations : .voiceTest)) }
+                Button("Tune…") { Navigate.to(.newTune(shown, dictation.store.trainable.contains(shown) ? .dictations : .voiceTest)) }
                     .buttonStyle(FennecButtonStyle(dictation.history.contains(where: \.scores) ? .primary : .secondary))
             }
             if dictation.key == .rejected {
@@ -137,7 +140,7 @@ struct ModelsView: View {
                         Section {
                             heading(languages.count > 1 ? "Transcribing every dictation in \(languageName)" : "Transcribing every dictation",
                                     info: tunes.isEmpty ? "No finished tune of \(languageName) yet. Tune… compares the models on your voice."
-                                        : "Words heard right in each finished tune of \(languageName), newest first. A dash: the tune didn’t compare that model. Speed is on your \(shown == Language.english ? unit : "newest tune").")
+                                        : "Words heard right in each finished tune of \(languageName), newest first. A dash: the tune didn’t compare that model. Speed is on your \(scored ? unit : "newest tune").")
                             ForEach(inUse.filter(matches)) { row($0, on: true) }
                             if models.memory > Int64(ProcessInfo.processInfo.physicalMemory) {
                                 StatusLine(kind: .warning, text: "The models on this Mac may not fit in memory together.").font(.system(size: 13)).padding(Spacing.s)
@@ -235,15 +238,15 @@ struct ModelsView: View {
             }.buttonStyle(.plain).overlay(alignment: .top) { if !open { Divider().padding(.leading, 52) } }
                 .accessibilityElement(children: .contain).accessibilityLabel("\(model.name), details").accessibilityValue(open ? "Open" : "")
             if open {
-                ModelDetails(dictation: dictation, models: models, model: model, score: shown == Language.english ? score : nil, english: shown == Language.english, unit: unit, package: models.own[model.id],
+                ModelDetails(dictation: dictation, models: models, model: model, score: scored ? score : nil, english: scored, unit: unit, package: models.own[model.id],
                              against: against[model.id], remove: { removing = model })
                     .padding(.leading, 52).padding(.vertical, Spacing.s).id(model.id + "-details")
             }
         }.id(model.id)
     }
-    /// English's on the speaker's dictations; another language's in its newest tune that compared the model.
+    /// On the speaker's dictations in the language; without them, in its newest tune that compared the model.
     private func speed(_ model: Model, score: Score?) -> Double? {
-        shown == Language.english ? score?.median : tunes.lazy.compactMap { $0.standing?.rows[model.id]?.median }.first
+        (scored ? score?.median : nil) ?? tunes.lazy.compactMap { $0.standing?.rows[model.id]?.median }.first
     }
     private func nameCell(_ model: Model) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -302,14 +305,15 @@ struct ModelsView: View {
 
     private func load() {
         do {
-            // A test set, Setup's, is chosen only while no dictation scores.
-            let sets = try dictation.store.testSets()
-            scoredOn = sets.contains { $0.id == TestSet.dictationsID && $0.count > 0 } ? TestSet.dictationsID : TestSet.newInstall(sets)?.id ?? TestSet.dictationsID
-            fair = try dictation.store.scores(models: inUse.map(\.id) + [Store.guess], sets: [scoredOn], since: since)
-            heard = try dictation.store.scores(models: (cloudOff + localOff).map(\.id), fair: false, sets: [scoredOn], since: since)
+            // The shown language's dictations; English's test set, Setup's, is chosen only while no English dictation scores.
+            let language = scored ? shown : Language.english, sets = try dictation.store.testSets(language: language)
+            scoredOn = sets.contains { $0.id == TestSet.dictationsID && $0.count > 0 } || language != Language.english
+                ? TestSet.dictationsID : TestSet.newInstall(sets)?.id ?? TestSet.dictationsID
+            fair = try dictation.store.scores(models: inUse.map(\.id) + [Store.guess], sets: [scoredOn], since: since, language: language)
+            heard = try dictation.store.scores(models: (cloudOff + localOff).map(\.id), fair: false, sets: [scoredOn], since: since, language: language)
             against = [:]
             for id in try dictation.store.heldoutTakes(since: since).keys where scoredOn == TestSet.dictationsID && heard[id]?.wer != nil {
-                against[id] = try dictation.store.scores(models: [id] + inUse.map(\.id) + [Store.guess], since: since)
+                against[id] = try dictation.store.scores(models: [id] + inUse.map(\.id) + [Store.guess], since: since, language: language)
             }
             cost = try dictation.store.combiningCost(method: combining)
         } catch { self.error = error.localizedDescription }
@@ -325,7 +329,7 @@ private struct ModelDetails: View {
     @ObservedObject var models: Models
     let model: Model
     let score: Score?
-    /// Shown in English: its words wrong on the speaker's dictations, which are English's.
+    /// Shown in a language whose dictations score: its words wrong on the speaker's dictations in it.
     var english = true
     let unit: String
     let package: ModelPackage?
@@ -344,7 +348,7 @@ private struct ModelDetails: View {
                     }
                 } }
                 if let against, let count = against[model.id]?.count, count > 0 {
-                    line("On the same \(count)", ([model.id] + models.active.filter { $0.hears(Language.english) }.map(\.id) + [Store.guess]).compactMap { id in
+                    line("On the same \(count)", ([model.id] + dictation.models(for: model.languages?.first ?? Language.english).map(\.id) + [Store.guess]).compactMap { id in
                         against[id]?.wer.map { "\(id == model.id ? "This model" : id == Store.guess ? "Combined" : models.catalog.first { $0.id == id }?.name ?? id) \(percent($0))" }
                     }.joined(separator: " · "))
                 }

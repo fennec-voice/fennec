@@ -326,7 +326,13 @@ trainer and both projects change together.
 
 ### PR 4: App, every language trains and scores on its own
 
-Owned spec: `fennec-mac/docs/spec.md`.
+Owned spec: `fennec-mac/docs/spec.md`. Split in three, 2026-12-15:
+
+- **4a:** Use, scores per language, hints, Tune on past dictations,
+  suggestions and the speech card.
+- **4b:** the Swift split for every language, and the language codes.
+- **4c:** the Training page's server session in a language, then the live
+  check.
 
 - **`TrainerSplit.swift` follows the trainer's split for every language,**
   with the new normalizer and test vectors shared by both projects in

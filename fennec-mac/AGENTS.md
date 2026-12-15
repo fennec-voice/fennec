@@ -47,7 +47,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     (`SessionManifest`) and resumable, checksummed model downloads
     (`RangeDownload`).
   - `Suggestions.swift`: what is worth doing next (Dictate, Download, Turn
-    on, Train, Tune) and its thresholds.
+    on, Train, Tune) and its thresholds, with a language's speech for
+    training against its own models of the voice.
   - `Audio.swift`: WAV writing, resampling and processed audio.
   - `Catalog.swift`, `TestSets.swift`: the bundled model catalog (with the
     languages each model hears), `Language` (a dictation's language, the
@@ -117,7 +118,7 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     `ModelPicker`.
   - `RecordTrainingViews.swift`: Record training speech: its window's
     session per language (`TrainingSpeech`), introduction, session, Finished
-    and the speech card (another language's waiting, `SpeechWaiting`).
+    and the speech card (each language's Enough speech to train?, `SpeechEnough`).
   - `Tune.swift`, `TuneViews.swift`: Tune: Start, Models to compare,
     Comparing and Results, a finished tune's Results opened from its card
     (`StoredResults`), and `KeyStatus`, the key's lines it shares with a tune
