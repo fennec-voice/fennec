@@ -11,6 +11,9 @@ struct TrainingView: View {
     let open: (Navigate.Destination) -> Void
     @State private var error: String?
     @State private var pastHeight: CGFloat = 0
+    /// The language Start sends a session in: one a model can be trained in, English first.
+    @State private var language = Language.english
+    private var languages: [String] { Language.trainable(dictation.languages, catalog: models.catalog) }
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -61,17 +64,23 @@ struct TrainingView: View {
             Spacer(minLength: 0)
             keyButton("Open the page", "⌘O", .primary, shortcut: KeyboardShortcut("o", modifiers: .command), action: train.openPage)
         } else if train.active {
-            Text("A session is active").font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
+            // One session at a time: another language starts once this one is collected and deleted.
+            Text(languages.count > 1 || train.language != Language.english ? "A session in \(Language.name(train.language)) is active" : "A session is active").font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
             Spacer(minLength: 0)
             Button("Start training on your server") {}.buttonStyle(FennecButtonStyle()).disabled(true)
         } else {
-            let ready = train.sendable
+            let shown = languages.contains(language) ? language : Language.english, ready = train.sendable(shown)
+            if languages.count > 1 {
+                Picker("Language", selection: Binding(get: { shown }, set: { language = $0 })) {
+                    ForEach(languages, id: \.self) { Text(Language.name($0)).tag($0) }
+                }.fixedSize()
+            }
             Text(ready.count == 0 ? "Nothing to send" : "\(ready.count.formatted()) dictation\(ready.count == 1 ? "" : "s") · \(timeSpan(ready.seconds))")
                 .font(.system(size: 15)).foregroundStyle(Palette.secondaryLabel)
             if let trouble = train.trouble { StatusLine(kind: .warning, text: trouble) }
             Spacer(minLength: 0)
             if ready.count == 0 { Button("Start training on your server") {}.buttonStyle(FennecButtonStyle()).disabled(true) }
-            else { keyButton("Start training on your server", "⌘↩", .primary, shortcut: KeyboardShortcut(.return, modifiers: .command), action: train.startSession) }
+            else { keyButton("Start training on your server", "⌘↩", .primary, shortcut: KeyboardShortcut(.return, modifiers: .command), action: { train.startSession(shown) }) }
         }
     }
     private func card(_ title: String, info: String, @ViewBuilder content: () -> some View) -> some View {

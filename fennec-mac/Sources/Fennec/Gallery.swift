@@ -538,7 +538,7 @@ enum Gallery {
     /// directly.
     @MainActor private static func trainScreens() throws -> [(String, () -> AnyView)] {
         let (root, defaults) = scratch()
-        let whisper = try JSONDecoder().decode(Model.self, from: Data(#"{"id": "whisper-large-v3-turbo", "name": "Whisper large-v3-turbo", "kind": "local", "runtime": "whisper.cpp"}"#.utf8))
+        let whisper = try JSONDecoder().decode(Model.self, from: Data(#"{"id": "whisper-large-v3-turbo", "name": "Whisper large-v3-turbo", "kind": "local", "runtime": "whisper.cpp", "languages": ["en", "bg"]}"#.utf8))
         // An earlier session's model, imported: its package is in Models.
         let package = root.appendingPathComponent("models/gallery.fennecmodel")
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
@@ -585,6 +585,7 @@ enum Gallery {
             train.checkState = nil; train.trouble = nil; train.preparing = false; train.paused = false; train.elsewhere = nil
             train.client = connected; train.address = "http://127.0.0.1:3211"; train.key = "fk_gallery"
             defaults.set("ses_gallery", forKey: DefaultsKey.serverSession); defaults.removeObject(forKey: DefaultsKey.serverClient)
+            defaults.removeObject(forKey: DefaultsKey.serverLanguage); defaults.removeObject(forKey: DefaultsKey.languages)
             train.session = session(); train.total = 3_214; train.arrived = 3_214
             train.models = []; train.wanted = [:]; train.progress = [:]; train.modelErrors = [:]; train.collected = [:]; train.fixes = (412, 2)
             dictation.serverExpiring = nil; train.loadCards()
@@ -611,6 +612,9 @@ enum Gallery {
             page("service-offline", .service) { train.checkState = .failed("Your server can’t be reached. Check the address and that it’s running.") },
             page("training", .training, connected: false) { none() },
             page("training-ready", .training) { none() },
+            // With Bulgarian too: the Language pop-up, and a session in Bulgarian named on the card.
+            page("training-ready-bg", .training) { none(); defaults.set(["bg"], forKey: DefaultsKey.languages) },
+            card("bulgarian") { defaults.set(["bg"], forKey: DefaultsKey.languages); defaults.set("bg", forKey: DefaultsKey.serverLanguage); sending() },
             page("training-elsewhere", .training) { none(); train.elsewhere = session() },
             card("preparing") {
                 defaults.removeObject(forKey: DefaultsKey.serverSession); defaults.set("ses_gallery", forKey: DefaultsKey.serverClient)

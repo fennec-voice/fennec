@@ -608,7 +608,7 @@ enum DefaultsKey {
     static let tunedAt = "tunedAt", tuneNotNow = "tuneNotNow", trainNotNow = "trainNotNow", turnOnNotNow = "turnOnNotNow", downloadNotNow = "downloadNotNow"
     /// Fennec server's address (its key is in the Keychain), the session Fennec sent to it until the server deletes it, and
     /// the `client_id` of that send.
-    static let serverURL = "serverURL", serverSession = "serverSession", serverClient = "serverClient"
+    static let serverURL = "serverURL", serverSession = "serverSession", serverClient = "serverClient", serverLanguage = "serverLanguage"
     /// Settings › Fennec › Updates: the feed's nightly items are offered too.
     static let nightlyUpdates = "nightlyUpdates"
     /// The speaker's languages besides English, in the order added, and the dictation language (spec › Languages).

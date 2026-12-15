@@ -76,6 +76,8 @@ public struct ServerSession: Decodable, Sendable, Equatable {
     public let id: String
     /// The `client_id` of the manifest that opened it (which send of Fennec's it is), or nil.
     public let clientId: String?
+    /// The session's one language, as its manifest named it.
+    public var language: String?
     public let state: String
     public let createdAt: String
     public let expiresAt: String

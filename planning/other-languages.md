@@ -333,6 +333,8 @@ Owned spec: `fennec-mac/docs/spec.md`. Split in three, 2026-12-15:
 - **4b:** the Swift split for every language, and the language codes.
 - **4c:** the Training page's server session in a language, then the live
   check.
+  Its session language is kept with its `client_id`, and a package in another
+  language is refused.
 
 - **`TrainerSplit.swift` follows the trainer's split for every language,**
   with the new normalizer and test vectors shared by both projects in
