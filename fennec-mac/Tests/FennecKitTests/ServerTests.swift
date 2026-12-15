@@ -464,10 +464,14 @@ private func client() -> ServerClient { ServerClient(base: base, key: "fk_test",
         }
         await data.train.refresh()
         let model = try #require(data.train.models.first)
-        data.train.download(model)
-        // A Bulgarian model in an English session: refused, with why, and nothing fetched or imported.
-        #expect(data.train.modelErrors["mod_1"]?.contains("English") == true && data.train.progress["mod_1"] == nil)
+        data.train.choose(model)
+        // A Bulgarian model in an English session: refused before it is wanted, with why, and nothing fetched or imported.
+        #expect(data.train.modelErrors["mod_1"]?.contains("English") == true && data.train.progress["mod_1"] == nil && data.train.wanted["mod_1"] == nil)
         #expect(!server.with { $0.requests }.contains { $0.contains("/download") } && !data.app.models.catalog.contains { $0.isOwn })
+        // The server answers the known session in another language: nothing more goes to it.
+        server.with { $0.session?["language"] = "bg"; $0.requests = [] }
+        await data.train.refresh()
+        #expect(data.train.trouble == "Your server's session isn't in English." && !server.with { $0.requests }.contains { $0.contains("/session/changes") })
     }
 
     @Test @MainActor func aSecondSessionsModelWithATakenNameImportsUnderTheNextFreeOne() async throws {
