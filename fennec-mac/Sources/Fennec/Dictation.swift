@@ -457,6 +457,12 @@ final class Dictation: ObservableObject {
         }
         return BatchInput(take: take, models: models, audio: destination, processedID: id, duration: audio.duration)
     }
+    /// Export for training: every take for training gets its processed audio first, if it has none yet (training speech
+    /// is never heard by a model, so nothing made it), so fennec-trainer never skips one for want of it.
+    func export(to url: URL) async throws {
+        for take in history where take.trains { if try store.latestProcessed(take.id) == nil { _ = try await prepare(take) } }
+        try store.export(to: url)
+    }
     /// A Stop sends nothing more; the requests already sent are saved.
     private func backfillTake(_ input: BatchInput) async throws {
         let done = try store.resulted([input.take.id], succeeded: true)[input.take.id] ?? []

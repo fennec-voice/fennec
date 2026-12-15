@@ -624,7 +624,12 @@ needs ⌘. The table's use shortcut (⌘L) and To check's (⌘↩ on a question)
 never fire while a text field has the focus; the text editor's own **Save**
 ⌘↩ and **Cancel** Esc do.
 
-#### Models
+##- **Training.** A model can be trained in English and in the speaker's
+  languages a training base (Whisper large-v3 and large-v3-turbo; Voxtral
+  Mini 3B hears none they don't) hears in the catalog, never one written
+  without spaces, never Mixed. Record training speech offers those.
+
+## Models
 
 For each of the speaker's languages: who listens, how well each heard this
 speaker in every tune, who combines, and the speaker's own model, in one
@@ -1152,9 +1157,18 @@ Where it differs from Setup:
 
 #### Record training speech
 
-Records the 160 training sentences (about 30 minutes); nothing is sent to
-any model. It opens from Training, in its own window with no step bar, or
-from Setup's Your model step, on Setup's step bar, and goes back to it.
+Records the 160 training sentences (about 30 minutes) in one of the
+speaker's languages a model can be [trained in](#languages); nothing is sent
+to any model. It opens from Training, in its own window with no step bar, or
+from Setup's Your model step, on Setup's step bar, and goes back to it;
+Setup's is in English.
+
+- **Language:** with more than one language a model can be trained in, the
+  window's introduction has a **Language** pop-up of them (English first),
+  off while a take is open or sentences are being written. Each language
+  keeps its own session for as long as Fennec runs, and its own round. The
+  title names another language: "Record training speech in Bulgarian",
+  "Continue recording in Bulgarian".
 
 - **Introduction:** "Record training speech", two numbered points (read 160
   sentences aloud, about 30 minutes; take a break whenever you like and
@@ -1197,10 +1211,27 @@ from Setup's Your model step, on Setup's step bar, and goes back to it.
 While the session has the focus, or a take records, the dictation shortcut
 controls the session instead of dictation; it never starts both.
 
-The sentences are bundled as `training-set.json`: 160 sentences that don't
-overlap the voice test's phrases. A
-kept take is a recording with Training speech as its app and target bundle
-ID `fennec.training-speech`. Keeping it adds a `training-sentence`
+English's sentences are bundled as `training-set.json`: 160 sentences that
+don't overlap the voice test's phrases. Another language's are written once,
+the first time its introduction opens, by the [combining](#combining) LLM,
+with the bundled `prompts/training-sentences.md`: one request for each of the
+English set's eight categories, all at once, each with the language's name,
+the category, how many and the English set's sentences in it, and the
+language's voice test phrases, when they are written, to avoid. Nothing of
+the speaker's goes with them. Each answer's rows are checked as a voice
+test's phrases are, in that category only, up to as many as the English set
+has in it, none repeating another or a voice test phrase as scored. The
+sentences are kept, in the English set's order, when at least three
+quarters of 160 pass with every category represented; otherwise it counts
+as failed: "Writing your sentences…" on the introduction, then "Fennec
+couldn't write the sentences" with **Try again** ⌘R as the default button.
+They are saved in `training-sentences/<code>.json` with the LLM and prompt
+that wrote them, and never written again for that language. Until they
+are, the introduction counts English's 160. A voice test written after them
+is asked to avoid them, and skips a phrase that repeats one.
+
+A kept take is a recording in the session's language with Training speech
+as its app and target bundle ID `fennec.training-speech`. Keeping it adds a `training-sentence`
 consolidation (no inputs) with the sentence and a final with that text
 (outcome `copied`), approved and For training. Undo or Remove sets the take
 aside as cancelled, keeping its audio, and deletes that final and
@@ -1209,10 +1240,18 @@ no models, joins no accuracy set (not even Dictations), and counts in the
 speech for training but not in the dictations. Dictations lists it with
 no accuracy; exports include it as a dictation with no transcriptions. A
 take cut off by a crash is recovered as cancelled. A sentence is kept in
-this round once it has more kept takes than the least-read sentence; once
-every sentence has one, a new round starts (or **Record another round…**
-starts one). Rounds are counted from the final texts, so a take edited in
-Dictations no longer counts for its sentence.
+this round once it has more kept takes in its language than the least-read
+sentence; once every sentence has one, a new round starts (or **Record
+another round…** starts one). Rounds are counted from the final texts of the
+language's takes, so a take edited in Dictations no longer counts for its
+sentence.
+
+Another language's takes are For training later ([Use](#dictations)), like
+its dictations, until Fennec trains in it. Its speech card reads "Speech in
+Bulgarian for training later" with its minutes against the same 30-minute
+mark ("3 of 30 min") and the bar, and a "?": Fennec can't train a model in
+it yet, and its dictations marked For training and every sentence kept here
+wait for it. English's speech for training never counts them.
 
 ## Recording
 
@@ -1264,7 +1303,8 @@ it was before languages.
   that isn't a choice counts as English until it is one again.
 - **Each recording stores its language** (a code, or `mixed`): the dictation
   language when it was recorded, or what it was last heard as. Recordings
-  from before languages and training speech are English; a voice test take
+  from before languages are English, training speech is in its session's
+  language, and a voice test take
   is in its test's language, or `mixed` for a mix's.
 - **What a model is asked.** A model in the [catalog](#catalog) hears
   English, or the languages its entry lists, and its entry says when it can
@@ -1292,7 +1332,9 @@ it was before languages.
   distinct, non-empty phrases (the first 50); otherwise it counts as
   failed. The phrases are saved in the language's test set and never
   written again for it, and a new set reuses them; one that reads wrong is
-  skipped with **Skip**. A mix's are written the same way, once per mix,
+  skipped with **Skip**. Written after the language's training sentences,
+  the request also lists them to avoid, and a phrase that repeats one is
+  skipped. A mix's are written the same way, once per mix,
   with every language of the mix named: phrases that switch between them
   mid-sentence as the speaker would, each phrase's text as they would
   approve it.
@@ -1554,6 +1596,7 @@ Everything lives in `~/Library/Application Support/Fennec`:
 | `recordings/<yyyy-mm-dd>/` | Raw and processed WAVs |
 | `models/` | Downloaded and imported local models; a model being downloaded from a Fennec server in `.server-<model ID>/` |
 | `prompts/` | Combining prompts saved from **Edit its instructions…** |
+| `training-sentences/<code>.json` | Another language's training sentences, as the combining LLM wrote them, with the LLM and prompt |
 
 Preferences are in `UserDefaults` (the speaker's [languages](#languages),
 each other language's and each mix's (by its languages) cloud models once chosen, and the dictation language,
@@ -1792,7 +1835,8 @@ diagnostics do not write dictations or training data.
 ### Dictations out
 
 Models' **Export for training…** writes a folder with the raw and processed
-WAVs of all approved dictations For training (none still to check), and a
+WAVs of all approved dictations For training (none still to check; any
+without processed audio, such as training speech, gets it first), and a
 `manifest.json`. `respeaks` is empty except for an older dictation's
 say-it-again clips ([Older databases](#older-databases)):
 
@@ -2238,6 +2282,8 @@ keys or displays they name.
 - [ ] A tune on past dictations needs 10 usable dictations, shows the cost before Start and sends nothing until then; it keeps five dictations out, a pill each, and a slow model holds up only its own; it compares only the chosen models (those in use always), never pays twice for a model on a dictation, goes on when one model fails, waits offline or without credit, stops by itself when settled, at 50 or when the dictations run out, and opens Results; Pause and closing keep every answer; Use these models turns on exactly the ticked cloud models, and Not now changes nothing.
 - [ ] Record training speech never stops on silence or advances by itself, resumes at the first sentence without a kept take in this round, Undo and Remove reject the take again, That's enough asks about an open take, and nothing is sent.
 - [ ] A kept training sentence is an approved For-training recording whose final is the sentence, listed in Dictations as Training speech with no accuracy, counted in the speech for training, exported, and absent from every score; no model runs on it.
+- [ ] With another language a model can be trained in, Record training speech's Language pop-up switches to it; its sentences are written once (eight requests, none of the speaker's text), never repeat its voice test's phrases, and a failure offers Try again; its kept takes are in that language, For training later, counted on its own speech card and in its own round, and never in English's.
+- [ ] Export for training… gives every take it exports its processed audio first, so a training sentence just kept is exported with it.
 - [ ] Export for training… writes a folder matching the format above, changing nothing in the app's data, and Import a trained model… adds the speaker's model.
 - [ ] Fennec Service refuses an address that isn't HTTPS or this Mac, says why a server or key fails, saves nothing before Connect and the key only in the Keychain; Training's server card offers Connect… when not connected.
 - [ ] Disconnect removes the key and the address, stops sending, pulling and the expiry problem (also for work already running), asks first when something would be left behind, and connecting to the same server again carries on with the same session; Connect asks first when the session is on another server, and a key a check sent never goes to another address.

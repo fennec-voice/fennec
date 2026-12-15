@@ -104,6 +104,15 @@ public enum Language {
     }
     /// What a model is asked for a dictation in `language`: that language, or none for Mixed.
     public static func asked(_ language: String) -> String? { language == mixed ? nil : language }
+    /// The catalog entries of the bases fennec-trainer trains. Voxtral Mini 3B, its third, hears only languages Whisper
+    /// hears, so these say which languages a model can be trained in.
+    public static let trainingBases: Set<String> = ["whisper-large-v3", "whisper-large-v3-turbo"]
+    /// The speaker's languages a model can be trained in, English first (spec › Languages): those a training base in
+    /// `catalog` hears, never one written without spaces, never Mixed.
+    public static func trainable(_ speaker: [String], catalog: [Model]) -> [String] {
+        let bases = catalog.filter { trainingBases.contains($0.id) }
+        return speaker.filter { language in language == english || !unspaced.contains(language) && bases.contains { $0.hears(language) } }
+    }
 }
 
 public struct ModelPackage: Codable, Sendable, Identifiable {

@@ -2,6 +2,37 @@ import AppKit
 import FennecKit
 import SwiftUI
 
+/// Record training speech in its own window (spec › Record training speech): a session per language, kept while Fennec
+/// runs, and the one shown, chosen on the introduction when a model can be trained in more than one of the speaker's
+/// languages.
+@MainActor final class TrainingSpeech: ObservableObject {
+    @Published private(set) var voiceTest: VoiceTest
+    /// The speaker's languages a model can be trained in, English first.
+    let languages: () -> [String]
+    private let session: (String) throws -> VoiceTest
+    init(languages: @escaping () -> [String], session: @escaping (String) throws -> VoiceTest) throws {
+        self.languages = languages; self.session = session
+        voiceTest = try session(Language.english)
+    }
+    /// Another language's session takes the window, as focused as the one it replaces.
+    func choose(_ language: String) {
+        guard language != voiceTest.language, !voiceTest.recording, let next = try? session(language) else { return }
+        let active = voiceTest.active
+        voiceTest.close(); next.active = active; voiceTest = next
+    }
+}
+
+struct TrainingSpeechView: View {
+    @ObservedObject var speech: TrainingSpeech
+    @ObservedObject var dictation: Dictation
+    let close: () -> Void
+    var body: some View {
+        RecordTrainingView(voiceTest: speech.voiceTest, dictation: dictation, steps: [], current: 0, back: close, done: close,
+                           languages: speech.languages(), choose: speech.choose)
+            .id(speech.voiceTest.language)
+    }
+}
+
 /// Record training speech (spec › Record training speech): the introduction, the session and Finished, on the step bar
 /// of the wizard that opened it. Nothing is sent to any model.
 struct RecordTrainingView: View {
@@ -13,10 +44,13 @@ struct RecordTrainingView: View {
     let back: () -> Void
     /// That's enough and Continue: the opener goes on with what was kept.
     let done: () -> Void
+    /// The languages the introduction offers, and choosing one; Setup records in English only.
+    var languages: [String] = []
+    var choose: (String) -> Void = { _ in }
     var body: some View {
         if voiceTest.finished { TrainingFinished(voiceTest: voiceTest, dictation: dictation, steps: steps, current: current, done: leave) }
         else if voiceTest.session { TrainingSession(voiceTest: voiceTest, dictation: dictation, steps: steps, current: current, done: leave) }
-        else { TrainingIntroduction(voiceTest: voiceTest, dictation: dictation, steps: steps, current: current, back: back) }
+        else { TrainingIntroduction(voiceTest: voiceTest, dictation: dictation, steps: steps, current: current, back: back, languages: languages, choose: choose) }
     }
     /// Leaving keeps the round: the introduction opens again at Continue recording.
     private func leave() { voiceTest.pause(); done() }
@@ -56,23 +90,73 @@ struct SpeechEnough: View {
     }
 }
 
+/// Speech for training in a language Fennec can't train in yet: its minutes against the same 30-minute mark, waiting.
+struct SpeechWaiting: View {
+    let language: String
+    let minutes: Double
+    var body: some View {
+        let mark = Int(Suggestions.trainMinutes), have = Int(minutes), name = Language.name(language)
+        let label = "Speech in \(name) for training later", count = have < mark ? "\(have) of \(mark) min" : "\(have) min"
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel)
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                Text(count).font(.system(size: 22, weight: .bold)).monospacedDigit()
+                Spacer()
+                InfoButton(label: "About speech for training later", help: true) {
+                    Text("Fennec can’t train a model in \(name) yet. Your dictations in \(name) marked For training, and every sentence you keep here, wait for it.")
+                    Text("The mark is \(mark) minutes, enough for a first model.")
+                }
+            }.accessibilityHidden(true)
+            Meter(label: label, text: "\(count). The mark is \(mark) minutes.", value: min(1, minutes / (2 * Suggestions.trainMinutes)), goal: 0.5).padding(.top, Spacing.s)
+        }
+        .padding(Spacing.l).frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The speech card of the language being recorded: English's Enough speech to train?, or another's waiting.
+private struct SpeechCard: View {
+    @ObservedObject var voiceTest: VoiceTest
+    @ObservedObject var dictation: Dictation
+    var body: some View {
+        if voiceTest.language == Language.english { SpeechEnough(suggestions: dictation.suggestions) }
+        else { SpeechWaiting(language: voiceTest.language, minutes: Suggestions.waitingMinutes(dictation.history, language: voiceTest.language)) }
+    }
+}
+
 private struct TrainingIntroduction: View {
     @ObservedObject var voiceTest: VoiceTest
     @ObservedObject var dictation: Dictation
     let steps: [String]
     let current: Int
     let back: () -> Void
+    let languages: [String]
+    let choose: (String) -> Void
     @StateObject private var microphone = MicrophoneStatus()
     private var resumed: Bool { voiceTest.keptCount > 0 || voiceTest.take != .idle }
+    /// Another language's sentences are still to be written, or couldn't be.
+    private var unwritten: Bool { voiceTest.phrases.isEmpty }
+    private var primary: String {
+        if unwritten { return "Try again" }
+        return !microphone.allowed ? "Allow microphone…" : resumed ? "Continue" : "Start"
+    }
     var body: some View {
-        WizardWindow(steps: steps, current: current, title: resumed ? "Continue recording" : "Record training speech",
-                     aside: resumed ? "\(voiceTest.keptCount) of \(voiceTest.phrases.count) kept" : nil, onBack: back,
-                     primary: !microphone.allowed ? "Allow microphone…" : resumed ? "Continue" : "Start", ruby: true, onPrimary: next) {
+        // Before another language's sentences are written, the count is English's, which they follow.
+        let count = unwritten ? Self.sentences : voiceTest.phrases.count
+        WizardWindow(steps: steps, current: current, title: (resumed ? "Continue recording" : "Record training speech") + voiceTest.inLanguage,
+                     aside: resumed ? "\(voiceTest.keptCount) of \(count) kept" : nil, onBack: back,
+                     primary: primary, primaryDisabled: unwritten && !voiceTest.notWritten, ruby: true, onPrimary: next) {
             VStack(alignment: .leading, spacing: 0) {
-                if resumed { SpeechEnough(suggestions: dictation.suggestions).padding(.top, Spacing.s).padding(.bottom, Spacing.xl) }
+                if languages.count > 1 {
+                    Picker("Language", selection: Binding(get: { voiceTest.language }, set: choose)) {
+                        ForEach(languages, id: \.self) { Text(Language.name($0)).tag($0) }
+                    }.fixedSize().disabled(voiceTest.take != .idle || voiceTest.writing).padding(.top, Spacing.s).padding(.bottom, Spacing.l)
+                }
+                if resumed { SpeechCard(voiceTest: voiceTest, dictation: dictation).padding(.top, Spacing.s).padding(.bottom, Spacing.xl) }
                 else {
                     VStack(alignment: .leading, spacing: 20) {
-                        WizardPoint(number: 1, text: "Read \(voiceTest.phrases.count) sentences aloud, about 30 minutes")
+                        WizardPoint(number: 1, text: "Read \(count) sentences aloud, about 30 minutes")
                         HStack(alignment: .top, spacing: Spacing.s) {
                             WizardPoint(number: 2, text: "Take a break whenever you like; Fennec keeps your place")
                             InfoButton(label: "About recording training speech", help: true) {
@@ -84,13 +168,28 @@ private struct TrainingIntroduction: View {
                     }.padding(.top, Spacing.s).padding(.bottom, Spacing.xl)
                 }
                 if case .review = voiceTest.take { StatusLine(kind: .waiting, text: "Sentence \(voiceTest.index + 1) has a take to review").padding(.bottom, Spacing.l) }
+                if voiceTest.writing {
+                    HStack(spacing: Spacing.s) { Glyph(kind: .running); Text("Writing your sentences…").font(.system(size: 15)) }.accessibilityElement(children: .combine).padding(.bottom, Spacing.l)
+                } else if voiceTest.notWritten {
+                    StatusLine(kind: .failed, text: "Fennec couldn’t write the sentences").padding(.bottom, Spacing.l)
+                    // Try again on ⌘R too, while it is the default button.
+                    Button("Try again", action: voiceTest.writePhrases).keyboardShortcut("r", modifiers: .command).hidden().frame(width: 0, height: 0)
+                }
                 MicrophoneRow(allowed: microphone.allowed, message: voiceTest.message)
             }
         }
         .onAppear { microphone.refresh() }
+        // Another language's sentences are written the first time it opens; a failure waits for Try again.
+        .task(id: voiceTest.language) { if unwritten && !voiceTest.notWritten { voiceTest.writePhrases() } }
+        .onChange(of: voiceTest.notWritten) { _, failed in if failed { AccessibilityNotification.Announcement("Fennec couldn’t write the sentences.").post() } }
     }
-    /// The default button is the next thing to do: allow the microphone, then start.
-    private func next() { if microphone.ask() { voiceTest.startTraining() } }
+    /// English's bundled sentences, which another language's follow in number.
+    private static let sentences = (try? VoiceTest.bundled("training-set").count) ?? 160
+    /// The default button is the next thing to do: write the sentences again, allow the microphone, then start.
+    private func next() {
+        if unwritten { voiceTest.writePhrases() }
+        else if microphone.ask() { voiceTest.startTraining() }
+    }
 }
 
 /// Setup's recording screen with Previous, Remove and Replace, and the speech for training on the right.
@@ -111,7 +210,7 @@ private struct TrainingSession: View {
                     buttons.padding(.top, Spacing.m)
                     if !voiceTest.message.isEmpty { StatusLine(kind: .warning, text: voiceTest.message).textSelection(.enabled).padding(.top, Spacing.m) }
                 }
-                SpeechEnough(suggestions: dictation.suggestions).frame(width: 300)
+                SpeechCard(voiceTest: voiceTest, dictation: dictation).frame(width: 300)
             }
         }
         .sheet(isPresented: $asking) {
@@ -227,7 +326,7 @@ private struct TrainingFinished: View {
         let count = voiceTest.phrases.count, skipped = count - voiceTest.keptCount
         WizardWindow(steps: steps, current: current, title: "Recording finished", aside: "\(voiceTest.keptCount) of \(count) kept", back: nil, primary: "Continue", ruby: true, onPrimary: done) {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                SpeechEnough(suggestions: dictation.suggestions).padding(.top, Spacing.s)
+                SpeechCard(voiceTest: voiceTest, dictation: dictation).padding(.top, Spacing.s)
                 if let undo = voiceTest.undoable, undo.kept {
                     HStack(spacing: Spacing.s) {
                         Glyph(kind: .done); Text("Sentence \(undo.index + 1) kept").font(.system(size: 15, weight: .semibold))

@@ -14,10 +14,12 @@ import FennecKit
 /// language (Mixed for a mix), asked in it, only the models that hear it are
 /// ranked, and Results chooses that language's or mix's cloud models.
 ///
-/// Record training speech is the same session over the bundled training
-/// sentences: each kept take becomes an approved For-training recording whose
-/// final text is the sentence, and nothing is evaluated. It adds Previous,
-/// Remove, Replace and Finished (spec › Record training speech).
+/// Record training speech is the same session over the training sentences:
+/// English's bundled ones, or another language's that the combining LLM wrote
+/// for it, once. Each kept take becomes an approved For-training recording in
+/// that language whose final text is the sentence, and nothing is evaluated.
+/// It adds Previous, Remove, Replace and Finished (spec › Record training
+/// speech).
 @MainActor
 final class VoiceTest: ObservableObject {
     enum Take: Equatable { case idle, starting, recording, review(String) }
@@ -65,7 +67,7 @@ final class VoiceTest: ObservableObject {
     /// This session has recorded nothing yet: only earlier takes are in the ranking.
     private var earlierOnly = false
     let dictation: Dictation
-    /// The phrases; in another language, none until the combining LLM has written them.
+    /// The phrases or training sentences; in another language, none until the combining LLM has written them.
     @Published private(set) var phrases: [TestPhrase]
     /// English's, the language another voice test is in, or `Language.mixed`.
     let language: String
@@ -121,13 +123,16 @@ final class VoiceTest: ObservableObject {
         if let set = tune?.set {
             phrases = try dictation.store.recordedSetPhrases(set) ?? []
             setID = set
+        } else if training {
+            // Training speech has no set: English's bundled sentences, or another language's once written.
+            phrases = try supplied ?? (language == Language.english ? Self.bundled("training-set") : dictation.store.trainingSentences(language) ?? [])
         } else if language != Language.english {
             // Another language's or a mix's current set is its newest, with the phrases written for it.
             let set = dictation.currentSet(language, languages: languages)
             phrases = try set.flatMap(dictation.store.recordedSetPhrases) ?? []
             setID = set
         } else if let supplied { phrases = supplied }
-        else { phrases = try Self.bundled(training ? "training-set" : "test-set") }
+        else { phrases = try Self.bundled("test-set") }
         // A set made with other phrases (an older bundled test set) is kept; a new one starts. Order doesn't count.
         if !training, tune == nil, language == Language.english, let id = defaults.string(forKey: DefaultsKey.onboardingTestSet),
            try dictation.store.recordedSetPhrases(id)?.sorted(by: { $0.id < $1.id }) == phrases.sorted(by: { $0.id < $1.id }) { setID = id }
@@ -145,28 +150,59 @@ final class VoiceTest: ObservableObject {
 
     // MARK: Another language's phrases (spec › Languages › Phrases)
 
-    /// The prompts that write another language's phrases and a mix's.
-    static let phrasesPrompt = "voice-test-phrases", mixedPhrasesPrompt = "voice-test-mixed-phrases"
+    /// The prompts that write another language's phrases, a mix's, and another language's training sentences.
+    static let phrasesPrompt = "voice-test-phrases", mixedPhrasesPrompt = "voice-test-mixed-phrases", sentencesPrompt = "training-sentences"
     /// Another language's or a mix's phrases, written once by the combining LLM from the bundled prompt, the language's
-    /// name (or the mix's) and English's set, and kept in its test set with the LLM and prompt that wrote them. Nothing of
-    /// the speaker's is sent.
+    /// name (or the mix's) and English's set, and kept in its test set with the LLM and prompt that wrote them; or, for
+    /// training speech, the language's training sentences. Nothing of the speaker's is sent.
     func writePhrases() {
         guard language != Language.english, phrases.isEmpty, !writing else { return }
         writing = true; notWritten = false
         Task {
             defer { writing = false }
-            do {
-                let example = try Self.bundled("test-set"), english = Locale(identifier: "en"), mixed = language == Language.mixed
-                let named: (String, Any) = mixed ? ("languages", languages.map { Language.name($0, in: english) }) : ("language", Language.name(language, in: english))
-                let prompt = mixed ? Self.mixedPhrasesPrompt : Self.phrasesPrompt
-                let input = try JSONSerialization.data(withJSONObject: [named.0: named.1, "example": JSONSerialization.jsonObject(with: JSONEncoder().encode(example))], options: [.sortedKeys])
-                let (answer, llm) = try await dictation.ask(instructions: Prompts.load(prompt, root: dictation.store.root), input: String(decoding: input, as: UTF8.self))
-                guard let written = TestPhrase.written(answer.text, example: example) else { notWritten = true; return }
-                setID = try dictation.store.createRecordedSet(name: "Voice test\(inLanguage) · \(Date().formatted(date: .abbreviated, time: .omitted))", phrases: written,
-                                                             language: language, languages: languages, writtenBy: ["llm": llm, "prompt": prompt])
-                phrases = written; dictation.refreshHistory(); reload()
-            } catch { notWritten = true }
+            do { try await (training ? writeSentences() : writeTestPhrases()) } catch { notWritten = true }
         }
+    }
+    private func writeTestPhrases() async throws {
+        let example = try Self.bundled("test-set"), english = Locale(identifier: "en"), mixed = language == Language.mixed
+        let named: (String, Any) = mixed ? ("languages", languages.map { Language.name($0, in: english) }) : ("language", Language.name(language, in: english))
+        let prompt = mixed ? Self.mixedPhrasesPrompt : Self.phrasesPrompt
+        // No phrase repeats one of the language's training sentences, when they were written first.
+        let sentences = mixed ? [] : try dictation.store.trainingSentences(language) ?? []
+        var input: [String: Any] = [named.0: named.1, "example": try JSONSerialization.jsonObject(with: JSONEncoder().encode(example))]
+        if !sentences.isEmpty { input["avoid"] = sentences.map(\.text) }
+        let data = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys])
+        let (answer, llm) = try await dictation.ask(instructions: Prompts.load(prompt, root: dictation.store.root), input: String(decoding: data, as: UTF8.self))
+        guard let written = TestPhrase.written(answer.text, example: example, avoid: Set(sentences.map { TestPhrase.key($0.text) })) else { throw FennecError("Too few phrases.") }
+        setID = try dictation.store.createRecordedSet(name: "Voice test\(inLanguage) · \(Date().formatted(date: .abbreviated, time: .omitted))", phrases: written,
+                                                     language: language, languages: languages, writtenBy: ["llm": llm, "prompt": prompt])
+        phrases = written; dictation.refreshHistory(); reload()
+    }
+    /// Another language's training sentences (spec › Record training speech): one request per category of English's
+    /// set, all at once, each with the language's name, the category, how many and English's sentences in it, and the
+    /// language's voice test phrases to avoid. Kept once enough pass, with the LLM and prompt that wrote them.
+    private func writeSentences() async throws {
+        let example = try Self.bundled("training-set"), name = Language.name(language, in: Locale(identifier: "en"))
+        let avoid = try dictation.currentSet(language).flatMap(dictation.store.recordedSetPhrases) ?? []
+        let instructions = try Prompts.load(Self.sentencesPrompt, root: dictation.store.root)
+        var inputs: [(category: String, input: String)] = []
+        for category in TestPhrase.categories(example) {
+            let sample = example.filter { $0.category == category }
+            var input: [String: Any] = ["language": name, "category": category, "count": sample.count, "example": try JSONSerialization.jsonObject(with: JSONEncoder().encode(sample))]
+            if !avoid.isEmpty { input["avoid"] = avoid.map(\.text) }
+            inputs.append((category, String(decoding: try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]), as: UTF8.self)))
+        }
+        let dictation = dictation
+        let answers = try await withThrowingTaskGroup(of: (String, String, String).self) { group in
+            for (category, input) in inputs { group.addTask { let (answer, llm) = try await dictation.ask(instructions: instructions, input: input); return (category, answer.text, llm) } }
+            var answers: [(String, String, String)] = []
+            for try await answer in group { answers.append(answer) }
+            return answers
+        }
+        guard let sentences = TestPhrase.sentences(Dictionary(answers.map { ($0.0, $0.1) }) { first, _ in first }, example: example, avoid: Set(avoid.map { TestPhrase.key($0.text) })),
+              let llm = answers.first?.2 else { throw FennecError("Too few sentences.") }
+        try dictation.store.saveTrainingSentences(sentences, language: language, writtenBy: ["llm": llm, "prompt": Self.sentencesPrompt])
+        phrases = sentences; reload()
     }
 
     // MARK: Takes
@@ -245,7 +281,7 @@ final class VoiceTest: ObservableObject {
             do {
                 let mic = try recorder.microphone()
                 let recording = try setID.map { try dictation.store.beginTestTake(set: $0, phrase: phrase, microphone: mic) }
-                    ?? dictation.store.beginRecording(microphone: mic, targetName: "Training speech", targetBundleID: Store.trainingSpeech)
+                    ?? dictation.store.beginRecording(microphone: mic, targetName: "Training speech", targetBundleID: Store.trainingSpeech, language: language)
                 current = recording
                 if defaults.object(forKey: DefaultsKey.soundCues) as? Bool ?? true { await dictation.playCue(rising: true) }
                 guard self.token == token else { try? dictation.store.markCancelled(recording.id); return }
@@ -373,8 +409,8 @@ final class VoiceTest: ObservableObject {
         // A sentence is kept in this round once it has more kept takes than the round's number: the least-read sentence's
         // count the first time, then the most-read one's at Record another round. A finished round stays finished.
         let (counts, newest) = sentenceTakes()
-        let round = defaults.object(forKey: DefaultsKey.trainingRound) as? Int ?? phrases.map { counts[$0.text] ?? 0 }.min() ?? 0
-        defaults.set(round, forKey: DefaultsKey.trainingRound)
+        let round = defaults.object(forKey: roundKey) as? Int ?? phrases.map { counts[$0.text] ?? 0 }.min() ?? 0
+        defaults.set(round, forKey: roundKey)
         let current = Dictionary(uniqueKeysWithValues: phrases.filter { (counts[$0.text] ?? 0) > round }.map { ($0.id, newest[$0.text]!) })
         if current != kept { kept = current }
     }
@@ -448,13 +484,15 @@ final class VoiceTest: ObservableObject {
     func anotherRound() {
         guard finished else { return }
         let counts = sentenceTakes().counts
-        defaults.set(phrases.map { counts[$0.text] ?? 0 }.max() ?? 0, forKey: DefaultsKey.trainingRound)
+        defaults.set(phrases.map { counts[$0.text] ?? 0 }.max() ?? 0, forKey: roundKey)
         reload(); finished = false; undoable = nil; skippedOnly = false; from = nil; index = 0; session = false
     }
-    /// Kept takes per sentence text, counted from the final texts, and the newest one's recording.
+    /// Each language keeps its own round: English's under the key it always had.
+    private var roundKey: String { language == Language.english ? DefaultsKey.trainingRound : DefaultsKey.trainingRound + "." + language }
+    /// Kept takes in this language per sentence text, counted from the final texts, and the newest one's recording.
     private func sentenceTakes() -> (counts: [String: Int], newest: [String: String]) {
         var counts: [String: Int] = [:], newest: [String: String] = [:]
-        for take in dictation.history where take.isTrainingSpeech && take.status == .approved {
+        for take in dictation.history where take.isTrainingSpeech && take.status == .approved && take.language == language {
             guard let text = take.finalText else { continue }
             counts[text, default: 0] += 1; if newest[text] == nil { newest[text] = take.id }
         }

@@ -99,8 +99,8 @@ extension Suggestions.Next {
     if panel.runModal() == .OK, let url = panel.url { models.importPackage(url) }
 }
 /// Export for training…: asks where, exports every take marked for training, then shows the folder.
-@MainActor func exportForTraining(_ store: Store) throws {
+@MainActor func exportForTraining(_ dictation: Dictation) async throws {
     let panel = NSSavePanel(); panel.title = "Export for training"; panel.nameFieldStringValue = "Fennec export \(Date().formatted(.iso8601.year().month().day()))"; panel.canCreateDirectories = true
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    try store.export(to: url); NSWorkspace.shared.activateFileViewerSelecting([url])
+    try await dictation.export(to: url); NSWorkspace.shared.activateFileViewerSelecting([url])
 }
