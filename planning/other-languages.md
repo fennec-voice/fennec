@@ -33,6 +33,15 @@ All decided by the owner on 2026-12-15.
   deleted. The server's one-session rule doesn't change.
 - **Training sentences in every language,** written by the combining LLM the
   same way Tune's voice test writes another language's phrases.
+- **30 minutes of speech is enough to train,** in every language. This is
+  the same mark English's speech card uses ("19 of 30 min").
+  - On 2026-12-15 this Mac had 2.9 minutes of approved Bulgarian For
+    training, against 7.1 hours of English.
+  - One round of PR 0's training sentences (about 30 minutes) reaches the
+    mark on its own.
+  - The held-out comparison still needs ordinary dictations in the language,
+    since training speech is never held out. So the live check in PR 4 waits
+    for enough real dictations, not only training speech.
 - **No non-commercial licences.** Every model and tool the trainer uses,
   weights included, is MIT, Apache-2.0, BSD or similar.
 
@@ -373,13 +382,5 @@ Owned spec: `fennec-mac/docs/spec.md`.
 
 ## Open questions
 
-1. **How much speech in a language is enough?** This Mac on 2026-12-15 had:
-   - 12 approved Bulgarian dictations For training (2.9 min) and 33 left out
-     (5.0 min), none over 30 s;
-   - 992 English dictations (7.1 h).
-
-   PR 0 adds about 30 minutes per round. The held-out comparison also needs
-   enough ordinary dictations, not training speech, in the language. Is the
-   minimum the same as English's?
-2. **Mixed dictations:** is a later experiment (one model on a mix) worth
+1. **Mixed dictations:** is a later experiment (one model on a mix) worth
    tracking in the roadmap?
