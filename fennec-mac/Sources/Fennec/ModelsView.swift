@@ -344,13 +344,14 @@ private struct ModelDetails: View {
                     }
                 } }
                 if let against, let count = against[model.id]?.count, count > 0 {
-                    line("On the same \(count)", ([model.id] + models.active.map(\.id) + [Store.guess]).compactMap { id in
+                    line("On the same \(count)", ([model.id] + models.active.filter { $0.hears(Language.english) }.map(\.id) + [Store.guess]).compactMap { id in
                         against[id]?.wer.map { "\(id == model.id ? "This model" : id == Store.guess ? "Combined" : models.catalog.first { $0.id == id }?.name ?? id) \(percent($0))" }
                     }.joined(separator: " · "))
                 }
                 if let comparing = dictation.comparing, comparing.model == model.id { line("Now", "Comparing on held-out dictations \(comparing.done) of \(comparing.of)") }
                 if let package {
-                    let learned = Suggestions(recordings: dictation.history, own: [.init(id: model.id, name: package.name, createdAt: package.created_at, on: true)]).learnedFrom
+                    // Its own language's speech for training, before it was made.
+                    let learned = Suggestions.duration(dictation.history.filter { $0.forTraining(in: package.heard) && $0.createdAt < package.created_at })
                     let date = (try? Date(package.created_at, strategy: .iso8601))?.formatted(date: .abbreviated, time: .omitted) ?? package.created_at
                     line("Learned from", "\(Int(learned)) minutes of your speech · trained \(date) · built on \(models.catalog.first { $0.id == package.base }?.name ?? package.base)")
                 }

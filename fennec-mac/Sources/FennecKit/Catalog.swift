@@ -130,6 +130,8 @@ public struct ModelPackage: Codable, Sendable, Identifiable {
     public var id: String { name }
     /// The language it hears: its own, or English for format 1.
     public var heard: String { language ?? Language.english }
+    /// Format 1 names no language; format 2 names one.
+    public var knownFormat: Bool { format == 1 && language == nil || format == 2 && language != nil }
     public struct File: Codable, Sendable {
         public let path: String
         public let bytes: Int64
@@ -164,12 +166,13 @@ public enum ModelFiles {
     public static func validate(_ packageURL: URL, catalog: [Model], existingNames: [String]) throws -> ModelPackage {
         let manifestURL = try child("manifest.json", in: packageURL)
         let manifest = try JSONDecoder().decode(ModelPackage.self, from: Data(contentsOf: manifestURL))
-        guard manifest.format == 1 && manifest.language == nil || manifest.format == 2 && manifest.language != nil else { throw FennecError("Unsupported model package format.") }
+        guard manifest.knownFormat else { throw FennecError("Unsupported model package format.") }
         guard !manifest.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !(existingNames + catalog.map(\.name)).contains(where: { $0.caseInsensitiveCompare(manifest.name) == .orderedSame }) else { throw FennecError("A model with this name already exists, or the name is empty.") }
         guard let base = catalog.first(where: { $0.id == manifest.base }), base.runtime == manifest.runtime,
               [.whisper, .sherpa, .transcribe].contains(Model.Runtime(rawValue: manifest.runtime)) else { throw FennecError("The model’s base or runtime is not supported.") }
-        guard base.hears(manifest.heard), !Language.unspaced.contains(manifest.heard) else { throw FennecError("The model’s base doesn’t hear its language, or it can’t be scored.") }
+        // One of the languages its base lists (never Mixed), and one scoring can rank.
+        guard (base.languages ?? [Language.english]).contains(manifest.heard), !Language.unspaced.contains(manifest.heard) else { throw FennecError("The model’s base doesn’t hear its language, or it can’t be scored.") }
         guard !manifest.files.isEmpty, Set(manifest.files.map(\.path)).count == manifest.files.count,
               !manifest.files.contains(where: { $0.path == "manifest.json" }) else { throw FennecError("The package has no files or duplicate file paths.") }
         for file in manifest.files {

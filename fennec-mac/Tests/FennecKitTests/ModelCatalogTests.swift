@@ -186,11 +186,11 @@ func modelPackageValidationChecksHashesRuntimeBaseNameAndPaths(runtime: String) 
         json[field] = old
     }
     // Format 2 names its one language, which its base must hear and scoring must rank; format 1 is English and names none.
-    let multilingual = try JSONDecoder().decode([Model].self, from: JSONSerialization.data(withJSONObject: [["id": "test-base", "name": "Base", "kind": "local", "runtime": runtime, "model": "voxtral", "languages": ["en", "bg", "ja"]]]))
+    let multilingual = try JSONDecoder().decode([Model].self, from: JSONSerialization.data(withJSONObject: [["id": "test-base", "name": "Base", "kind": "local", "runtime": runtime, "model": "voxtral", "languages": ["en", "bg", "ja"], "withoutLanguage": true]]))
     json["format"] = 2; json["language"] = "bg"; try write()
     #expect(try ModelFiles.validate(root, catalog: multilingual, existingNames: []).heard == "bg")
     #expect(throws: (any Error).self) { _ = try ModelFiles.validate(root, catalog: catalog, existingNames: []) }
-    for language in ["de", "ja"] {
+    for language in ["de", "ja", "mixed"] {
         json["language"] = language; try write()
         #expect(throws: (any Error).self) { _ = try ModelFiles.validate(root, catalog: multilingual, existingNames: []) }
     }

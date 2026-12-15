@@ -565,9 +565,10 @@ table; a dictation is edited in a sheet.
   (neither, but kept). Pasted dictations start For training. One not heard as English
   ([Languages](#languages)) reads **For training later** instead (its
   checkbox ticked, with that as its help) and,
-  until training hears other languages, is treated as Left out everywhere:
-  never scored, used in Tune, exported, sent to a Fennec server or counted
-  in the speech for training. ⌘L leaves
+  until training hears other languages, is treated as Left out everywhere
+  but Export for training…, which includes it when a model can be trained in
+  its language ([Dictations out](#dictations-out)): never scored, used in
+  Tune, sent to a Fennec server or counted in the speech for training. ⌘L leaves
   the selection out, or puts it back For training when all of it is already
   left out.
 - **The sheet** (on the Fennec window): the time, app, language and
@@ -2220,7 +2221,7 @@ keys or displays they name.
 - [ ] Adding a language opens New tune… with it and A voice test; its first voice test asks the combining LLM for its phrases once, sending none of the speaker's data, keeps them with at least 20 usable phrases and offers Try again otherwise; a later tune reuses them. The voice test in Bulgarian records those phrases, ranks only the cloud models the key can use that hear Bulgarian, asks each in Bulgarian and keeps its takes apart from English's; with none it says so; Use these models for Bulgarian sets exactly the ticked models as Bulgarian's, and closing or Not now changes no models.
 - [ ] Live, with the owner's voice: a Bulgarian voice test settles, and Bulgarian dictations afterwards go to the models it chose.
 - [ ] In Review, the pop-up button shows the dictation's own language; ⌘L and a choice hear it again, replace the review and change the dictation language; Esc or a failure leaves the review as it was; nothing runs while the menu is only open.
-- [ ] A dictation not heard as English reads For training later in Dictations and is in no score, tune, export, Fennec server session or speech for training.
+- [ ] A dictation not heard as English reads For training later in Dictations and is in no score, tune, Fennec server session or speech for training; Export for training… includes it, with its language, when a model can be trained in that language, and never a Mixed one.
 - [ ] The gallery draws Listening with the segmented control and Review with the pop-up button; VoiceOver reads the control as Dictation language with its selection.
 - [ ] Live, with the owner's voice: with Bulgarian added and the dictation language English, English dictations are heard exactly as before; a Bulgarian and a mixed dictation heard as English come out right after hearing them again as Bulgarian and as Mixed.
 - [ ] An English dictation heard again as Bulgarian, then Esc or a new guess, then Paste: its scores, sheet, export and a Fennec server session use only the answers asked in the language it was pasted as.

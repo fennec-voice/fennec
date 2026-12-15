@@ -217,7 +217,7 @@ final class Models: ObservableObject {
             do {
                 guard (try directory.resourceValues(forKeys: [.isSymbolicLinkKey])).isSymbolicLink != true else { throw FennecError("An imported model is an unsafe symbolic link.") }
                 let manifest = try JSONDecoder().decode(ModelPackage.self, from: Data(contentsOf: ModelFiles.child("manifest.json", in: directory)))
-                guard [1, 2].contains(manifest.format), builtins.contains(where: { $0.id == manifest.base && $0.runtime == manifest.runtime }) else { throw FennecError("An imported model has an unsupported manifest.") }
+                guard manifest.knownFormat, builtins.contains(where: { $0.id == manifest.base && $0.runtime == manifest.runtime }) else { throw FennecError("An imported model has an unsupported manifest.") }
                 loaded.append((manifest, directory))
             } catch { notice = "Could not load \(directory.lastPathComponent): \(error.localizedDescription) Its files are kept in the models folder." }
         }

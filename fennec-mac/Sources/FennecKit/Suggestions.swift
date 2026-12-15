@@ -70,7 +70,7 @@ public struct Suggestions: Equatable, Sendable {
     }
 
     /// Takes' length, in minutes.
-    static func duration(_ takes: [Recording]) -> Double { takes.reduce(0) { $0 + $1.duration } / 60 }
+    public static func duration(_ takes: [Recording]) -> Double { takes.reduce(0) { $0 + $1.duration } / 60 }
     /// Speech for training later in another language, in minutes: its dictations for training, training speech included
     /// (spec › Record training speech). It counts for nothing else until Fennec trains in it.
     public static func waitingMinutes(_ recordings: [Recording], language: String) -> Double { duration(recordings.filter { $0.forTraining(in: language) }) }

@@ -26,7 +26,7 @@ Projects never import each other's source. They talk only through these
 formats, each owned and documented by one project:
 
 - **Training export** (app → trainer): the app exports corrected dictations
-  as a format-1 training folder; the trainer imports it. Owned by
+  as a format-2 training folder (each dictation with its language); the trainer imports it. Owned by
   `fennec-mac/docs/spec.md#dictations-out`.
 - **Model package** (trainer → app): the trainer writes a `.fennecmodel`
   folder; the app validates and imports it. Owned by

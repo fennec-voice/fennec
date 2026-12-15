@@ -182,7 +182,13 @@ def train(folder: Path, base: str, name: str, *, language: str = "en", log=print
     log(f"training on a Modal {GPU}; it keeps running if this terminal closes (rerun this command to fetch the result)")
     with modal.enable_output(), app.run(detach=True):
         manifest = _train.remote(base, name, options)
-    return manifest if trial else _download(remote_dir, local_dir)
+    if trial:
+        return manifest
+    manifest = _download(remote_dir, local_dir)
+    # Another run of this name (another export or language) may have finished there meanwhile.
+    if (manifest["export"]["manifest_sha256"], manifest.get("language", "en")) != (export.fingerprint(folder), language):
+        raise ValueError(f"'{name}' on Modal was trained on another export or language; pick a new name.")
+    return manifest
 
 
 def _remote_files(remote_dir: str) -> list[str]:

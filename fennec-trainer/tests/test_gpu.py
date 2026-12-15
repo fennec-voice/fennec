@@ -113,6 +113,31 @@ def test_a_run_that_finished_remotely_is_fetched_not_retrained(tmp_path, volume,
         gpu.train(root, "voxtral-mini-3b", "v1", language="fr", log=lambda m: None)
 
 
+def test_another_languages_adapter_resumes_only_in_its_language(tmp_path, volume, monkeypatch):
+    root = write_export(tmp_path / "export", [{"text": t, "language": "fr"} for t in distinct_texts(4)], format=2)
+    manifest = {"name": "v1", "language": "fr", "export": {"manifest_sha256": export.fingerprint(root)}}
+    volume.files["models/finetunes/voxtral-mini-3b/v1/manifest.json"] = json.dumps(manifest).encode()
+    assert gpu.train(root, "voxtral-mini-3b", "v1", language="fr", log=lambda m: None) == manifest
+    for language in ("en", "es"):
+        with pytest.raises(ValueError, match="was trained in 'fr'"):
+            gpu.train(root, "voxtral-mini-3b", "v1", language=language, log=lambda m: None)
+
+
+def test_a_fresh_run_that_comes_back_in_another_language_is_refused(tmp_path, volume, monkeypatch):
+    # Another run of the same name finished first, in French: its adapter is never taken for this English one's.
+    cycle = iter(["dev", "heldout", "train", "train"])
+    monkeypatch.setattr(export, "_slice", lambda text, language="en": next(cycle))
+    root = write_export(tmp_path / "export", [{"text": t} for t in distinct_texts(4)])
+    monkeypatch.setattr(gpu.app, "run", lambda **kw: nullcontext())
+    other = {"name": "v1", "language": "fr", "export": {"manifest_sha256": export.fingerprint(root)}}
+
+    def finished(*args):
+        volume.files["models/finetunes/voxtral-mini-3b/v1/manifest.json"] = json.dumps(other).encode()
+    monkeypatch.setattr(gpu, "_train", SimpleNamespace(remote=finished))
+    with pytest.raises(ValueError, match="another export or language"):
+        gpu.train(root, "voxtral-mini-3b", "v1", log=lambda m: None)
+
+
 def test_the_container_imports_gpu_and_server_without_uv_lock(tmp_path):
     """Modal's container gets only the `fennec_trainer` package, no uv.lock."""
     shutil.copytree(gpu.__file__.removesuffix("/gpu.py"), tmp_path / "fennec_trainer", ignore=shutil.ignore_patterns("__pycache__"))

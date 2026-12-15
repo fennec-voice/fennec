@@ -276,7 +276,8 @@ final class Dictation: ObservableObject {
     func refreshTunes() { do { tunes = try store.tunes(); updateSuggestions() } catch { message = error.localizedDescription } }
     /// Home's next card, the menu's line and the notification. `packages` and `enabled` are passed while they change.
     private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
-        let own = (packages ?? models.packages).map { manifest, directory in
+        // English's speech for training counts against English's models only.
+        let own = (packages ?? models.packages).filter { $0.0.heard == Language.english }.map { manifest, directory in
             let id = "imported:" + directory.lastPathComponent
             return Suggestions.Own(id: id, name: manifest.name, createdAt: manifest.created_at, on: (enabled ?? models.enabled).contains(id))
         }
