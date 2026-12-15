@@ -32,7 +32,7 @@ tokenizer's 100 languages; Voxtral Mini the eight on its model card (en, es, fr,
 pt, hi, de, nl, it). The lists are `models.BASES`; any other language is
 refused before training starts. The takes' language comes with them in
 `takes.json` (English when it has none). The command trains in `--language`
-(English by default); the server interface still trains in English only.
+(English by default); the server interface in its dataset's language.
 
 LoRA rank 32, alpha 64, dropout 0.05, on the attention and feed-forward layers: `q_proj`, `k_proj`, `v_proj`, `out_proj`, `fc1`, `fc2` of the Whisper-style audio encoder and decoder, plus `o_proj`, `gate_proj`, `up_proj`, `down_proj` of Voxtral's language model.
 
@@ -222,9 +222,9 @@ starting with a letter or digit.
 |---|---|
 | `GET /v1/health` | `{format, trainer_version}` |
 | `PUT /v1/sessions/{session_id}/takes/{take_id}` | body: the WAV (a nonempty PCM WAV, at most 64 MiB); header `X-Sha256` (lowercase hex). Stored in the session's own volume, which the first take creates; answers `{format, take_id, bytes, sha256}`; `409` if the dataset is frozen or the session deleted. Sending a take again replaces it |
-| `PUT /v1/sessions/{session_id}/dataset` | body `{format, language: "en", takes: [{id, text, sha256}]}`. Checks every listed take against its SHA256, freezes the dataset and splits it, once; answers `{format, session_id, train, dev, heldout, skipped}` (take IDs per slice; skip counts). The same body again answers the same; a different one is `409` |
+| `PUT /v1/sessions/{session_id}/dataset` | body `{format, language, takes: [{id, text, sha256}]}`; `language` is a code some base trains in (`400 unsupported_language` otherwise), kept with the frozen dataset and its `takes.json`. Checks every listed take against its SHA256, freezes the dataset and splits it, once, by that language's normalizer; answers `{format, session_id, train, dev, heldout, skipped}` (take IDs per slice; skip counts). The same body again answers the same; a different one is `409` |
 | `GET /v1/sessions/{session_id}/dataset` | reads only: the frozen dataset's split, as `PUT .../dataset` answered it; `404 not_found` when the session has no frozen dataset or was deleted |
-| `PUT /v1/runs/{run_id}` | body `{format, session_id, base, name, max_seconds}`; `max_seconds` from 60 to 86400. Starts the run; the same `run_id` with the same body starts nothing and answers the run's state; with another body it is `409` |
+| `PUT /v1/runs/{run_id}` | body `{format, session_id, base, name, max_seconds}`; `max_seconds` from 60 to 86400; a base that doesn't train in the dataset's language is `400 unsupported_language` before anything starts (a dataset frozen before languages is English). Starts the run; the same `run_id` with the same body starts nothing and answers the run's state; with another body it is `409` |
 | `GET /v1/runs/{run_id}` | the run, below |
 | `POST /v1/runs/{run_id}/cancel` | stops it and answers the run, `cancelled` once Modal says its call ended; until then `503 not_stopped_yet`, ask again |
 | `GET /v1/runs/{run_id}/package` | `{format, files: [{path, bytes, sha256, url}], expires_at}`: signed links, 15 minutes, one byte range per request |

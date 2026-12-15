@@ -27,14 +27,29 @@ export const DEFAULT_MONTHLY_LIMIT_CENTS = 2000;
 // highest cost is this at the rate above), and GPU seconds per take per epoch for the estimate
 // (measured on Modal, fennec-trainer/docs/fine-tuning.md#training; large-v3 is turbo's encoder with
 // four times the decoder, taken as twice turbo).
+// And the languages each trains in, as fennec-trainer's models.BASES lists them: Whisper's tokenizer's,
+// and the eight on Voxtral Mini's model card. The trainer refuses any other, so a list behind its own
+// only means a clearer refusal there.
+const WHISPER_LANGUAGES = (
+  "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr bg lt la mi ml " +
+  "cy sk te fa lv bn sr az sl kn et mk br eu is hy ne mn bs kk sq sw gl mr pa si km sn yo so af oc ka be tg sd gu am " +
+  "yi lo uz fo ht ps tk nn mt sa lb my bo tl mg as tt haw ln ha ba jw su yue"
+).split(" ");
 export const BASE_INFO = {
-  "whisper-large-v3-turbo": { label: "Whisper large-v3-turbo", maxSeconds: 2 * 3600, perTakeEpoch: 0.36 },
-  "whisper-large-v3": { label: "Whisper large-v3", maxSeconds: 3 * 3600, perTakeEpoch: 0.72 },
-  "voxtral-mini-3b": { label: "Voxtral Mini 3B", maxSeconds: 4 * 3600, perTakeEpoch: 0.8 },
+  "whisper-large-v3-turbo": { label: "Whisper large-v3-turbo", maxSeconds: 2 * 3600, perTakeEpoch: 0.36, languages: WHISPER_LANGUAGES },
+  "whisper-large-v3": { label: "Whisper large-v3", maxSeconds: 3 * 3600, perTakeEpoch: 0.72, languages: WHISPER_LANGUAGES },
+  "voxtral-mini-3b": { label: "Voxtral Mini 3B", maxSeconds: 4 * 3600, perTakeEpoch: 0.8, languages: ["en", "es", "fr", "pt", "hi", "de", "nl", "it"] },
 } as const;
 export type Base = keyof typeof BASE_INFO;
 export const BASES = Object.keys(BASE_INFO) as Base[];
 export const isBase = (b: string): b is Base => b in BASE_INFO;
+// Written without spaces between words: word error rate can't score them, so no model is trained in them.
+const UNSPACED = ["ja", "zh", "th", "lo", "km", "my", "bo", "yue"];
+/** The bases that train in a session's language (its code, without a region): one model per language. */
+export const basesFor = (language: string): Base[] => {
+  const code = language.split("-")[0];
+  return UNSPACED.includes(code) ? [] : BASES.filter((b) => (BASE_INFO[b].languages as readonly string[]).includes(code));
+};
 const SETUP_SECONDS = 300; // loading the base, scoring before and after, packaging
 const EPOCHS = 5; // training stops after 2 epochs without improvement, at most 8
 

@@ -197,11 +197,14 @@ export function Train({ token, session, go }: { token: string; session: Session;
   const showChoose = o.trainer && session.state === "open" && !active && o.languageSupported;
   const monthBar = <Bar label="This month" count={`${money(o.month.spentCents)} of ${money(o.month.limitCents)}`} of={o.month.limitCents} done={o.month.spentCents} />;
   const baseOf = (r: Run) => o.bases.find((b) => b.base === r.base);
+  // The session's language by name ("Bulgarian"): each session trains models of its one language.
+  const code = session.language.split("-")[0];
+  const languageName = new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
 
   return (
     <div className="narrow wide">
       <div className="pagehead">
-        <h1>Train</h1>
+        <h1>{code === "en" ? "Train" : `Train in ${languageName}`}</h1>
       </div>
       <div className="line">
         <span>
@@ -249,7 +252,7 @@ export function Train({ token, session, go }: { token: string; session: Session;
       {!o.languageSupported && (
         <div className="line">
           <Glyph name="globe" tone="sec" />
-          <span>Training works on English sessions only for now.</span>
+          <span>No base model trains in {languageName}.</span>
         </div>
       )}
 

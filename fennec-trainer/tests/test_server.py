@@ -174,7 +174,9 @@ def test_the_dataset_is_frozen_and_split_once(client, fake):
 
 @pytest.mark.parametrize("change, status, code", [
     (lambda b: b.update(format=2), 400, "unsupported_format"),
-    (lambda b: b.update(language="bg"), 400, "unsupported_language"),
+    (lambda b: b.update(language="ja"), 400, "unsupported_language"),  # written without spaces
+    (lambda b: b.update(language="tlh"), 400, "unsupported_language"),  # no base hears it
+    (lambda b: b.update(language=["en"]), 400, "unsupported_language"),
     (lambda b: b.update(extra=1), 400, "invalid_request"),
     (lambda b: b["takes"][0].update(text=" "), 400, "invalid_request"),
     (lambda b: b["takes"][1].update(id="t0"), 400, "invalid_request"),
@@ -208,6 +210,17 @@ def test_a_run_starts_once_per_run_id(client, fake):
                    {"name": "../v2"}, {"format": "1"}):
         assert client.put("/v1/runs/r3", json={**RUN, **change}, headers=AUTH).status_code == 400
     assert len(fake.spawned) == 1
+
+
+def test_another_languages_dataset_trains_only_on_a_base_that_hears_it(client, fake):
+    body = {**session(client), "language": "bg"}
+    assert client.put("/v1/sessions/s1/dataset", json=body, headers=AUTH).status_code == 200
+    data = fake.runs["dataset:s1"]["data"]
+    assert json.loads(fake.volumes["s1"].files[f"{data}/takes.json"])["language"] == "bg"
+    # Voxtral Mini doesn't hear Bulgarian: refused before anything starts; Whisper does.
+    r = client.put("/v1/runs/r1", json={**RUN, "base": "voxtral-mini-3b"}, headers=AUTH)
+    assert (r.status_code, r.json()["error"]["code"]) == (400, "unsupported_language") and not fake.spawned
+    assert client.put("/v1/runs/r2", json=RUN, headers=AUTH).json()["state"] == "queued" and len(fake.spawned) == 1
 
 
 def test_the_same_start_twice_at_once_answers_the_run_not_name_taken(client, fake, monkeypatch):
