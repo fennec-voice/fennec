@@ -146,7 +146,7 @@ struct DictationsView: View {
             Spacer()
             if playing != nil { Button(action: stop) { KeyLabel(title: "Stop", key: "Space") }.buttonStyle(FennecButtonStyle()) }
             if selected.count > 1 {
-                let uses = Set(selected.map(\.use)), names = selected.map { $0.use.name(heardAs: $0.language) }
+                let uses = Set(selected.map(\.use)), names = selected.map(\.useName)
                 Text("\(selected.count) selected").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel).monospacedDigit()
                 InfoButton(label: "About uses") {
                     if Set(names).count > 1 {
@@ -264,7 +264,7 @@ private struct DictationRow: View {
     let languages: Bool
     let set: (Use) -> Void
     var body: some View {
-        let out = take.use == .leftOut, main = out ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary), name = Use.training.name(heardAs: take.language)
+        let out = take.use == .leftOut, main = out ? AnyShapeStyle(Palette.secondaryLabel) : AnyShapeStyle(.primary), name = take.trainingName
         let time = timeOfDay(take.createdAt), said = take.finalText.map { $0.replacingOccurrences(of: "\n", with: " ") } ?? take.keptLine
         // Each field reads with its name and its whole value; the checkbox stays a control of its own.
         DictationColumns(languages: languages, time: Text(time).foregroundStyle(main).accessibilityLabel("Time: \(time)"),
@@ -275,7 +275,7 @@ private struct DictationRow: View {
                             .accessibilityLabel(take.toCheck == nil ? "Text: \(said)" : "To check. Text: \(said)"),
                          accuracy: AccuracyCell(accuracy: take.accuracy).foregroundStyle(main)) {
             Toggle(name, isOn: Binding(get: { take.use == .training }, set: { set($0 ? .training : .leftOut) }))
-                .toggleStyle(.checkbox).labelsHidden().help("\(take.use.name(heardAs: take.language)) ⌘L").accessibilityLabel(name)
+                .toggleStyle(.checkbox).labelsHidden().help("\(take.useName) ⌘L").accessibilityLabel(name)
         }
         .font(.system(size: 13))
     }
@@ -441,9 +441,9 @@ struct DictationSheet: View {
     private var footer: some View {
         HStack(spacing: Spacing.s) {
             if take.finalText != nil, take.toCheck == nil {
-                Toggle(Use.training.name(heardAs: take.language), isOn: Binding(get: { (use ?? take.use) == .training }, set: { let new: Use = $0 ? .training : .leftOut; use = new == take.use ? nil : new }))
-                    .toggleStyle(.checkbox).help(take.language == Language.english ? "For training: trained on, and scores the models. Left out: kept here, never trained on or scored."
-                                                 : "For training later: in Export for training; scored and sent to Fennec server once Fennec trains this language. Left out: kept here, never trained on or scored.")
+                Toggle(take.trainingName, isOn: Binding(get: { (use ?? take.use) == .training }, set: { let new: Use = $0 ? .training : .leftOut; use = new == take.use ? nil : new }))
+                    .toggleStyle(.checkbox).help(take.trainable == true ? "For training: trained on, and scores the models. Left out: kept here, never trained on or scored."
+                                                 : "For training later: kept, and trained on once a model can be trained in this language. Left out: kept here, never trained on or scored.")
             }
             Spacer()
             if take.finalText != nil, editing {

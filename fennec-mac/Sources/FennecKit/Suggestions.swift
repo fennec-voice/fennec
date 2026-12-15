@@ -49,9 +49,10 @@ public struct Suggestions: Equatable, Sendable {
     public let minutes: Double
     public let next: Next?
 
-    public init(recordings: [Recording], own: [Own] = [], postponed: Postponed = .init(), session: Session = .init()) {
+    /// `own`: the models of your voice in `language`, whose speech for training this counts.
+    public init(recordings: [Recording], own: [Own] = [], postponed: Postponed = .init(), session: Session = .init(), language: String = Language.english) {
         let approved = recordings.filter { $0.isApproved && !$0.isTrainingSpeech }
-        let training = recordings.filter(\.trains)
+        let training = recordings.filter { $0.trains && $0.language == language }
         let newest = own.max { $0.createdAt < $1.createdAt }
         dictations = approved.count
         sinceTune = approved.count { $0.createdAt > postponed.tune ?? "" }
@@ -71,9 +72,6 @@ public struct Suggestions: Equatable, Sendable {
 
     /// Takes' length, in minutes.
     public static func duration(_ takes: [Recording]) -> Double { takes.reduce(0) { $0 + $1.duration } / 60 }
-    /// Speech for training later in another language, in minutes: its dictations for training, training speech included
-    /// (spec › Record training speech). It counts for nothing else until Fennec trains in it.
-    public static func waitingMinutes(_ recordings: [Recording], language: String) -> Double { duration(recordings.filter { $0.forTraining(in: language) }) }
     /// The minutes the loop's bar fills toward: 30, then as many as the newest model learned from.
     public var target: Double { Self.target(newest: newest, learnedFrom: learnedFrom) }
     /// 30 minutes before a model of your voice; after one, as many new minutes as it learned from (30 again for a model

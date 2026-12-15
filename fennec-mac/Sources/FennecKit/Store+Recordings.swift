@@ -68,7 +68,8 @@ extension Store {
                       microphone: Self.string(row, 3), targetName: Self.string(row, 4), status: Recording.Status(rawValue: Self.string(row, 5)) ?? .unreviewed,
                       duration: sqlite3_column_double(row, 6), finalText: Self.optionalString(row, 7), error: Self.optionalString(row, 8), outcome: Self.optionalString(row, 9), parentID: Self.optionalString(row, 10),
                       use: Use(rawValue: Self.string(row, 11)) ?? .leftOut, toCheck: Self.optionalString(row, 13).flatMap(CheckReason.init),
-                      guess: Self.optionalString(row, 14), isTrainingSpeech: sqlite3_column_int(row, 12) != 0, language: Self.string(row, 15))
+                      guess: Self.optionalString(row, 14), isTrainingSpeech: sqlite3_column_int(row, 12) != 0, language: Self.string(row, 15),
+                      trainable: trainable.contains(Self.string(row, 15)))
         }
     }
 

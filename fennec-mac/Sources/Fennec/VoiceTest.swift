@@ -49,8 +49,6 @@ final class VoiceTest: ObservableObject {
     @Published private(set) var finished = false
     /// Training speech: the take playing, for Play's Stop.
     @Published private(set) var playing: String?
-    /// Training speech in another language: its minutes for training later, worked out when the history changes.
-    @Published private(set) var waitingMinutes = 0.0
     /// Training speech: a new take was discarded over a kept one, which stays.
     @Published private(set) var note: String?
     /// Setup's live ranking of the kept phrases.
@@ -418,7 +416,6 @@ final class VoiceTest: ObservableObject {
             defaults.set(first, forKey: roundKey)
             return first
         }()
-        if language != Language.english { waitingMinutes = Suggestions.waitingMinutes(dictation.history, language: language) }
         let current = Dictionary(uniqueKeysWithValues: phrases.filter { (counts[$0.text] ?? 0) > round }.map { ($0.id, newest[$0.text]!) })
         if current != kept { kept = current }
     }

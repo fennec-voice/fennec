@@ -41,6 +41,9 @@ public struct Recording: Identifiable, Sendable {
     public var isTrainingSpeech = false
     /// What it was last heard as: an ISO 639-1 code, or Mixed (spec › Languages).
     public var language = Language.english
+    /// Whether a model can be trained in its language (`Store.trainable`); English when it was never asked.
+    public var trainable: Bool?
+    var inTrainableLanguage: Bool { trainable ?? (language == Language.english) }
     /// Whether Dictations shows it for `filter` and `search`: in its text or the app it went to, ignoring case.
     public func matches(_ filter: DictationFilter, search: String) -> Bool {
         switch filter {
@@ -54,13 +57,17 @@ public struct Recording: Identifiable, Sendable {
     public var isApproved: Bool { status == .approved && finalText != nil && parentID == nil }
     /// For training in `language`: approved, For training, not to check and in that language.
     public func forTraining(in language: String) -> Bool { isApproved && use == .training && toCheck == nil && self.language == language }
-    /// Trained on: for training in English; one in another language waits for training in other languages, treated as
-    /// Left out everywhere.
-    public var trains: Bool { forTraining(in: Language.english) }
+    /// Trained on: for training in its language, one a model can be trained in; in another (Mixed, or one no base
+    /// hears) it waits as For training later, treated as Left out everywhere but the export.
+    public var trains: Bool { forTraining(in: language) && inTrainableLanguage }
     /// Sent to a Fennec server: trained on, or To check because the text was rewritten or the recording recovered.
-    public var sends: Bool { trains || (language == Language.english && (toCheck == .rewrote || toCheck == .recovered)) }
-    /// Scores the models: trained on and not training speech.
+    public var sends: Bool { trains || (inTrainableLanguage && (toCheck == .rewrote || toCheck == .recovered)) }
+    /// Scores the models of its language: trained on and not training speech.
     public var scores: Bool { trains && !isTrainingSpeech }
+    /// Its For training, as Dictations names it: For training later until a model can be trained in its language.
+    public var trainingName: String { inTrainableLanguage ? Use.training.name : "For training later" }
+    /// Its use, as Dictations names it.
+    public var useName: String { use == .training ? trainingName : use.name }
     public var displayStatus: String { finalText != nil ? (isTrainingSpeech ? "Kept" : outcome == "pasted" ? "Pasted" : "Copied") : status == .recovered ? "Recovered" : status == .cancelled ? "Cancelled" : error != nil ? "Failed" : "Unreviewed" }
     /// What a recording without text kept.
     public var keptLine: String {
@@ -106,9 +113,6 @@ public struct DictationFigures: Sendable {
 public enum Use: String, Sendable, CaseIterable {
     case training, leftOut = "left_out"
     public var name: String { self == .training ? "For training" : "Left out" }
-    /// As Dictations names it for a dictation heard as `language`: For training reads For training later until training
-    /// hears that language (spec › Languages).
-    public func name(heardAs language: String) -> String { self == .training && language != Language.english ? "For training later" : name }
 }
 
 /// Why a dictation is to check (spec › To check): the models agree on something other than the pasted text, or a
@@ -159,6 +163,8 @@ public final class Store {
     /// Each text's trainer slice by its UTF-8 bytes (the trainer hashes bytes: NFC and NFD differ), nil when the rule
     /// can't be trusted on it; worked out off the main actor (`TrainerSlice.of`).
     var slices: [Data: TrainerSlice?] = [:]
+    /// The languages a model can be trained in (`Language.trainable`): a dictation in one trains and scores its models.
+    public var trainable: Set<String> = [Language.english]
     /// The held-out dictations last resolved, until anything is written or a slice is added.
     var heldoutCache: (key: String, held: [String: Set<String>], unsliced: Set<Data>)?
     /// Every change this connection made: any write invalidates what was resolved from the data.

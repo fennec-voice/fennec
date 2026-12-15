@@ -144,7 +144,8 @@ struct NewTuneSheet: View {
     @State private var usable = 0
     @State private var earlier = 0
     var body: some View {
-        let few = usable < VoiceRanking.minimum, english = choice.language == Language.english
+        // Past dictations in a language a model can be trained in: those are the ones that score.
+        let few = usable < VoiceRanking.minimum, past = dictation.store.trainable.contains(choice.language)
         VStack(alignment: .leading, spacing: Spacing.l) {
             Text("New tune").font(.cardTitle).accessibilityAddTraits(.isHeader)
             Picker("Language", selection: $choice.language) {
@@ -153,8 +154,8 @@ struct NewTuneSheet: View {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 Text("Source").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel)
                 HStack(spacing: Spacing.xs) {
-                    radio("Past dictations", on: choice.source == .dictations) { choice.source = .dictations }.disabled(!english || few)
-                    if !english { InfoButton("Fennec compares on past dictations in English only. Tune other languages with a voice test.") }
+                    radio("Past dictations", on: choice.source == .dictations) { choice.source = .dictations }.disabled(!past || few)
+                    if !past { InfoButton("Fennec compares on past dictations only in a language it can train a model in. Tune this one with a voice test.") }
                     else if few { InfoButton("Dictate \(VoiceRanking.minimum - usable) more first. Tune compares on dictations you pasted or copied and corrected.") }
                 }
                 radio("A voice test", on: choice.source == .voiceTest) { choice.source = .voiceTest }
@@ -172,19 +173,17 @@ struct NewTuneSheet: View {
             HStack {
                 Spacer()
                 keyButton("Cancel", "Esc", shortcut: .cancelAction) { dismiss() }
-                keyButton("Start", "↩", .primary, shortcut: .defaultAction, action: start).disabled(choice.source == .dictations && (!english || few))
+                keyButton("Start", "↩", .primary, shortcut: .defaultAction, action: start).disabled(choice.source == .dictations && (!past || few))
             }
         }
         .padding(Spacing.xl).frame(width: 440)
-        .onAppear {
-            usable = (try? dictation.store.testRecordings(sets: [TestSet.dictationsID]).count) ?? 0
-            if usable < VoiceRanking.minimum { choice.source = .voiceTest }
-            update()
-        }
-        // Another language and a mix are tuned with a voice test, on earlier takes when there are some.
-        .onChange(of: choice.language) { _, language in if language != Language.english { choice.source = .voiceTest }; update() }
+        .onAppear { update() }
+        // A language without enough past dictations, and a mix, is tuned with a voice test, on earlier takes when there are some.
+        .onChange(of: choice.language) { _, _ in update() }
     }
     private func update() {
+        usable = (try? dictation.store.testRecordings(sets: [TestSet.dictationsID], language: choice.language).count) ?? 0
+        if usable < VoiceRanking.minimum || !dictation.store.trainable.contains(choice.language) { choice.source = .voiceTest }
         earlier = dictation.earlierTakes(choice.language)
         choice.newTakes = earlier == 0
     }

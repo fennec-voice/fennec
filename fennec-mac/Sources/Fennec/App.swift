@@ -289,7 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         switch destination {
         case .startTune(let language, let source, let newTakes):
             pauseTunes()
-            if source == .dictations { tuneEngine.startNew(); openTune() } else { openVoiceTest(language, newTakes: newTakes, fresh: true) }
+            if source == .dictations { tuneEngine.startNew(language); openTune() } else { openVoiceTest(language, newTakes: newTakes, fresh: true) }
         case .continueTune(let id):
             guard let record = dictation.tunes.first(where: { $0.id == id }) else { return }
             pauseTunes(except: id)

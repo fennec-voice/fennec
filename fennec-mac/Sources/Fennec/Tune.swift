@@ -41,6 +41,8 @@ final class Tune: ObservableObject {
     @Published var selected = Set<String>()
     /// Usable dictations, and what the rest of a Tune of 50 could cost at most; read on Start.
     @Published private(set) var usable: [Recording] = []
+    /// The language its past dictations are in, one a model can be trained in: each is asked in it.
+    @Published private(set) var language = Language.english
     @Published private(set) var estimate: Dictation.BatchPlan?
     let ranking = LiveRanking()
     let dictation: Dictation
@@ -89,12 +91,12 @@ final class Tune: ObservableObject {
         guard id != tuneID, let items = try? dictation.store.tuneItems(id), let tune = try? dictation.store.tune(id) else { return }
         reset()
         let byID = Dictionary(uniqueKeysWithValues: usable.map { ($0.id, $0) })
-        tuneID = tune.id; running = tune.models; compared = items.compactMap { byID[$0] }; from = min(tune.from, compared.count); recorded = Set(items)
+        tuneID = tune.id; running = tune.models; language = tune.language; compared = items.compactMap { byID[$0] }; from = min(tune.from, compared.count); recorded = Set(items)
         if let original = tune.rerunOf { again = ((try? dictation.store.tuneItems(original)) ?? [], tune.answersAfter) }
         load()
     }
-    /// New tune…: a fresh tune; an unfinished one stays paused on its card.
-    func startNew() { reset() }
+    /// New tune…: a fresh tune in `language`; an unfinished one stays paused on its card.
+    func startNew(_ language: String = Language.english) { self.language = language; reset() }
     /// End on its card: from 10 compared it finishes with the ranking so far, not used; before that it is removed.
     func end(_ id: String) async {
         if tuneID == id, screen == .comparing { pause() }
@@ -108,12 +110,12 @@ final class Tune: ObservableObject {
         reset()
     }
 
-    /// Every cloud speech model the key can use, the models in use first, then in catalog order.
+    /// Every cloud speech model the key can use that hears the language, the models in use first, then in catalog order.
     var models: [Model] {
-        let speech = Setup.speechModels(dictation.models.catalog, defaults: defaults).filter { dictation.models.isReady($0) }, used = inUse
+        let speech = Setup.speechModels(dictation.models.catalog, defaults: defaults).filter { dictation.models.isReady($0) && $0.hears(language) }, used = inUse
         return speech.filter { used.contains($0.id) } + speech.filter { !used.contains($0.id) }
     }
-    var inUse: Set<String> { Set(dictation.models.active.filter { $0.isCloud }.map(\.id)) }
+    var inUse: Set<String> { Set(dictation.cloudInUse(language)) }
     /// The models a Tune compares: those in use always, and every other model not unticked.
     var chosen: [String] { running ?? models.map(\.id).filter { inUse.contains($0) || !unticked.contains($0) } }
     var resumed: Bool { !compared.isEmpty }
@@ -139,7 +141,7 @@ final class Tune: ObservableObject {
 
     /// Reads the usable dictations and the estimate again.
     func load() {
-        usable = (try? dictation.store.testRecordings(sets: [TestSet.dictationsID])) ?? []
+        usable = (try? dictation.store.testRecordings(sets: [TestSet.dictationsID], language: language)) ?? []
         estimate = plan(Set(chosen))
         refresh()
     }
@@ -162,7 +164,7 @@ final class Tune: ObservableObject {
     /// Start or Continue: sends nothing until pressed.
     func start() {
         if running == nil { running = chosen }
-        if tuneID == nil, let models = running { tuneID = try? dictation.store.createTune(language: Language.english, source: .dictations, models: models); dictation.refreshTunes() }
+        if tuneID == nil, let models = running { tuneID = try? dictation.store.createTune(language: language, source: .dictations, models: models); dictation.refreshTunes() }
         screen = .comparing; stopped = nil; trouble = nil
         task?.cancel()
         task = Task { await compare() }
@@ -242,7 +244,7 @@ final class Tune: ObservableObject {
                 }
                 // Each answer fills its pill; the comparison goes on once the dictation's batch is done.
                 // A request still in line goes only for this run, and not while a dictation records.
-                let ended = try? await dictation.transcribe(job.models, input: input, language: Language.english,
+                let ended = try? await dictation.transcribe(job.models, input: input, language: language,
                                                             wanted: { @MainActor [self] _ in accepting && run == mine && dictation.phase == .idle },
                                                             each: { transcript, _ in spent += transcript.cost; refresh() })
                 if ended == true, run == mine { halted = true; accepting = false }
@@ -280,7 +282,7 @@ final class Tune: ObservableObject {
     var unchanged: Bool { selected == inUse }
     /// Use these models turns on exactly the ticked cloud models and records the tune as used; Done keeps them.
     func use() -> [String] {
-        let changed = !unchanged, off = changed ? dictation.models.useCloud(selected) : []
+        let changed = !unchanged, off = changed ? dictation.useCloud(selected, for: language, mix: []) : []
         guard off.isEmpty else { return off }
         if changed, let tuneID { try? dictation.store.useTune(tuneID); dictation.refreshTunes() }
         reset(); close()

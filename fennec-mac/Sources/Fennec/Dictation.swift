@@ -200,7 +200,9 @@ final class Dictation: ObservableObject {
     /// Remove: its voice test closes (`languageRemoved`); its chosen models and takes are kept for when it is added again.
     func removeLanguage(_ code: String) { setLanguages(languages.dropFirst().filter { $0 != code }); languageRemoved(code) }
     var languageRemoved: (String) -> Void = { _ in }
-    private func setLanguages(_ added: some Collection<String>) { objectWillChange.send(); defaults.set(Array(added), forKey: DefaultsKey.languages) }
+    private func setLanguages(_ added: some Collection<String>) {
+        objectWillChange.send(); defaults.set(Array(added), forKey: DefaultsKey.languages); refreshHistory()
+    }
     /// Checks the saved OpenRouter key with OpenRouter, at launch and after it changes; without one, `key` is nil and
     /// `noKey` is set. A newer check replaces an older one, whose answer is dropped, and the status is unknown until the
     /// newer one answers. The models the key can use are kept with its status, as Setup keeps them.
@@ -240,7 +242,11 @@ final class Dictation: ObservableObject {
     /// New requests ask a key problem again; a 402 or 401 among them sets it back.
     func askKeyAgain() { if keyProblem != nil { key = .works(left: nil) } }
     func refreshHistory() { do { try loadHistory() } catch { message = error.localizedDescription } }
-    private func loadHistory() throws { history = try store.recordings(); historicalNames = try store.knownModels(); tunes = try store.tunes(); updateSuggestions() }
+    private func loadHistory() throws {
+        // A dictation in a language a model can be trained in trains and scores its models (spec › Languages).
+        store.trainable = Set(Language.trainable(languages, catalog: models.catalog))
+        history = try store.recordings(); historicalNames = try store.knownModels(); tunes = try store.tunes(); updateSuggestions()
+    }
     /// The cloud models in use for a language, or for the mix of the speaker's languages.
     func cloudInUse(_ language: String) -> [String] { models.active(language, speaker: languages).filter(\.isCloud).map(\.id).sorted() }
     /// A language's or a mix's current voice test set: English's pointer, or another's newest.
@@ -275,12 +281,19 @@ final class Dictation: ObservableObject {
     /// A tune started, compared, finished or was used.
     func refreshTunes() { do { tunes = try store.tunes(); updateSuggestions() } catch { message = error.localizedDescription } }
     /// Home's next card, the menu's line and the notification. `packages` and `enabled` are passed while they change.
-    private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
-        // English's speech for training counts against English's models only.
-        let own = (packages ?? models.packages).filter { $0.0.heard == Language.english }.map { manifest, directory in
+    /// The models of your voice in `language`: its speech for training counts against them only.
+    private func own(_ language: String, _ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) -> [Suggestions.Own] {
+        (packages ?? models.packages).filter { $0.0.heard == language }.map { manifest, directory in
             let id = "imported:" + directory.lastPathComponent
             return Suggestions.Own(id: id, name: manifest.name, createdAt: manifest.created_at, on: (enabled ?? models.enabled).contains(id))
         }
+    }
+    /// A language's speech for training against its newest model of your voice; English's is Home's `suggestions`.
+    func suggestions(_ language: String) -> Suggestions {
+        language == Language.english ? suggestions : Suggestions(recordings: history, own: own(language), language: language)
+    }
+    private func updateSuggestions(_ packages: [(ModelPackage, URL)]? = nil, _ enabled: Set<String>? = nil) {
+        let own = own(Language.english, packages, enabled)
         // Counted from Setup, Not now or the last finished tune on past dictations, used or not.
         let tuned = tunes.filter { $0.source == .dictations }.compactMap(\.finishedAt).max()
         let tune = [defaults.string(forKey: DefaultsKey.tunedAt), defaults.string(forKey: DefaultsKey.tuneNotNow), tuned].compactMap(\.self).max()
@@ -397,7 +410,7 @@ final class Dictation: ObservableObject {
     private func compare(_ id: String, on held: Set<String>) async {
         guard let model = models.catalog.first(where: { $0.id == id }), models.limitations(model).isEmpty, fits(model),
               // Only its own language's: a model of the voice hears one language.
-              let takes = try? store.testRecordings(sets: [TestSet.dictationsID]).filter({ held.contains($0.id) && model.hears($0.language) }),
+              let takes = try? store.testRecordings(sets: [TestSet.dictationsID], language: model.languages?.first ?? Language.english).filter({ held.contains($0.id) && model.hears($0.language) }),
               let done = try? store.resulted(takes.map(\.id), succeeded: true) else { return }
         let todo = takes.filter { done[$0.id]?.contains(id) != true }
         guard !todo.isEmpty else { return }
@@ -740,7 +753,7 @@ final class Dictation: ObservableObject {
             }
             self.problem = problem
             let local = inputs.filter { t in chips.contains { $0.id == t.model && $0.model.isLocal } }
-            heardHere = ranked(local).first.map { local[$0] }
+            heardHere = ranked(local, language: hearing?.language ?? take.language).first.map { local[$0] }
             message = heardHere.map { "\(name($0.model)), on this Mac, heard you. Nothing was combined, so check its text with extra care." } ?? "Try again when you’re connected. To dictate offline, download a model in Models."
             if heardHere == nil { try? store.markFailed(take.id, error: failures, noModelAnswered: true) }
             phase = .error; return
@@ -760,7 +773,7 @@ final class Dictation: ObservableObject {
             // Settings may change while the LLM answers; this dictation keeps the LLM it asked.
             let method = defaults.string(forKey: DefaultsKey.combining) ?? "openai", llm = Combiner.models.first { $0.id == method }?.name
             do {
-                if method == "consensus" { result = Inference(text: consensus(inputs), latency: 0) }
+                if method == "consensus" { result = Inference(text: consensus(inputs, language: language), latency: 0) }
                 else { result = try await combine(method: method, version: version, input: labelled(inputs, language: language)) }
             } catch {
                 // Esc: nothing more is saved.
@@ -768,7 +781,7 @@ final class Dictation: ObservableObject {
                 failure = error.localizedDescription
                 do { _ = try store.addConsolidation(recordingID: take.id, inputs: inputs.map(\.id), method: method, version: version, result: nil, error: failure) }
                 catch { failHere(pipeline, "\(error.localizedDescription) Audio is kept."); return }
-                result = Inference(text: consensus(inputs), latency: 0)
+                result = Inference(text: consensus(inputs, language: language), latency: 0)
             }
             let route = combineRoute
             do {
@@ -816,14 +829,14 @@ final class Dictation: ObservableObject {
         pipelineID = UUID(); results = hearing?.results ?? results; hearing = nil
         problem = nil; notHeardAgain = reason; phase = .review
     }
-    /// Most trusted first: the speaker's own fine-tuned models, then the fewest words wrong on dictations.
-    private func ranked(_ inputs: [Transcript]) -> [Int] {
-        let wer = ((try? store.scores(models: inputs.map(\.model), fair: false, since: models.own.mapValues(\.created_at))) ?? [:]).compactMapValues(\.wer)
+    /// Most trusted first: the speaker's own fine-tuned models, then the fewest words wrong on dictations in `language`.
+    private func ranked(_ inputs: [Transcript], language: String) -> [Int] {
+        let wer = ((try? store.scores(models: inputs.map(\.model), fair: false, since: models.own.mapValues(\.created_at), language: language)) ?? [:]).compactMapValues(\.wer)
         func rank(_ i: Int) -> (Int, Double, Int) { (Model.isOwn(inputs[i].model) ? 0 : 1, wer[inputs[i].model] ?? .infinity, i) }
         return inputs.indices.sorted { rank($0) < rank($1) }
     }
     /// Consensus combining, where an even split goes to the most trusted model.
-    private func consensus(_ inputs: [Transcript]) -> String { Words.consensus(inputs.compactMap(\.text), ranking: ranked(inputs)) }
+    private func consensus(_ inputs: [Transcript], language: String) -> String { Words.consensus(inputs.compactMap(\.text), ranking: ranked(inputs, language: language)) }
     private var combineRoute: String?
     private func combine(method: String, version: String, input: String) async throws -> Inference {
         try await send(method: method, instructions: Prompts.load(version, root: store.root), input: input, directKey: Keys.get(method))
@@ -864,7 +877,7 @@ final class Dictation: ObservableObject {
     /// for Mixed, and asks to keep every word as it was said (spec › Combining › Other languages); Try again with context adds
     /// the context.
     private func labelled(_ inputs: [Transcript], language: String, context: ScreenContext? = nil) throws -> String {
-        let scores = try store.scores(models: inputs.map(\.model), fair: false, since: models.own.mapValues(\.created_at))
+        let scores = try store.scores(models: inputs.map(\.model), fair: false, since: models.own.mapValues(\.created_at), language: language)
         // In model order, not the order they answered in, so the same take always asks the same thing.
         var payload: [String: Any] = ["transcripts": inputs.sorted { $0.model < $1.model }.map { t -> [String: Any] in
             ["model": name(t.model), "dictation_wer": scores[t.model]?.wer.map { percent($0) } ?? "unavailable", "text": t.text ?? ""]

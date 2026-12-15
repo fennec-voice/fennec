@@ -21,8 +21,9 @@ extension Store {
                    by: \.take).mapValues { $0.map(\.result) }
     }
 
-    public func testSets() throws -> [TestSet] {
-        let count = try recordings().filter(\.scores).count
+    /// The test sets, the speaker's dictations in `language` first.
+    public func testSets(language: String = Language.english) throws -> [TestSet] {
+        let count = try recordings().filter { $0.scores && $0.language == language }.count
         return [TestSet(id: TestSet.dictationsID, count: count)] + (try query("""
             SELECT s.id, COUNT(r.id), \(Self.setLanguage) FROM accuracy_sets s
             LEFT JOIN accuracy_items a ON a.set_id = s.id
@@ -31,10 +32,11 @@ extension Store {
             """) { TestSet(id: Self.string($0, 0), count: Int(sqlite3_column_int64($0, 1)), language: Self.string($0, 2)) })
     }
 
-    public func testRecordings(sets: Set<String>) throws -> [Recording] {
+    /// The takes of `sets`; the dictations' (`TestSet.dictationsID`) only those that score in `language`.
+    public func testRecordings(sets: Set<String>, language: String = Language.english) throws -> [Recording] {
         let memberships = Dictionary(uniqueKeysWithValues: try query("SELECT recording_id, set_id FROM accuracy_items") { (Self.string($0, 0), Self.string($0, 1)) })
         return try recordings(includeTestSets: true).filter {
-            guard let set = memberships[$0.id] else { return $0.scores && sets.contains(TestSet.dictationsID) }
+            guard let set = memberships[$0.id] else { return $0.scores && $0.language == language && sets.contains(TestSet.dictationsID) }
             return $0.status == .approved && $0.finalText != nil && sets.contains(set)
         }
     }
@@ -173,7 +175,7 @@ extension Store {
     public func addSlices(_ new: [Data: TrainerSlice?]) { slices.merge(new) { $1 } }
 
     private func heldoutTakes(since: [String: String], among scored: () throws -> [Recording]) throws -> [String: Set<String>] {
-        let key = "\(changes) \(slices.count) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        let key = "\(changes) \(slices.count) \(trainable.sorted()) " + since.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
         if let cache = heldoutCache, cache.key == key { return cache.held }
         let listed = try heldoutTakes()
         var held = listed.filter { since[$0.key] != nil }, unsliced = Set<Data>()
@@ -183,7 +185,8 @@ extension Store {
         }) { $1 }
         let open = since.keys.filter { model in listed[model] == nil && (states[model].map { $0 == "ended" } ?? true) }
         if !open.isEmpty {
-            let takes = try scored().filter { !$0.isTrainingSpeech && $0.parentID == nil && $0.scores }, ids = try Self.each(takes.map(\.id))
+            // English's only: the rule's port normalizes as English (`TrainerText`); another language's waits for its own.
+            let takes = try scored().filter { !$0.isTrainingSpeech && $0.parentID == nil && $0.scores && $0.language == Language.english }, ids = try Self.each(takes.map(\.id))
             // Every text each dictation has had, and its newest final's time.
             var texts: [String: [String]] = [:], newest: [String: String] = [:]
             for (id, text, at) in try query("SELECT recording_id, text, created_at FROM finals WHERE recording_id IN (SELECT value FROM json_each(?)) ORDER BY id", [ids], row: {
@@ -233,8 +236,9 @@ extension Store {
     /// it or held out from its training. `Store.guess`, the guess shown in review, is scored on that same set without narrowing it; its `totals` are
     /// when it reached the speaker: the slowest of the transcripts it was made from, plus the LLM. Not fair: each model on every take it heard
     /// after its `since` or held out from it.
-    public func scores(models: [String], fair: Bool = true, sets: Set<String> = [TestSet.dictationsID], since: [String: String] = [:]) throws -> [String: Score] {
-        let takes = try testRecordings(sets: sets), ids = takes.map(\.id)
+    public func scores(models: [String], fair: Bool = true, sets: Set<String> = [TestSet.dictationsID], since: [String: String] = [:],
+                       language: String = Language.english) throws -> [String: Score] {
+        let takes = try testRecordings(sets: sets, language: language), ids = takes.map(\.id)
         let heard = models.filter { $0 != Self.guess }
         var scores = Dictionary(uniqueKeysWithValues: models.map { ($0, Score()) })
         // The guess shown in review on each take, and its own inputs, whose slowest answer came before the LLM's; for a guess
@@ -251,7 +255,10 @@ extension Store {
         let inputLatency = Dictionary(try query("SELECT id, latency FROM transcriptions WHERE id IN (SELECT value FROM json_each(?))", [try Self.each(shown.values.flatMap(\.inputs))]) {
             (sqlite3_column_int64($0, 0), sqlite3_column_double($0, 1))
         }) { $1 }
-        let latest = try latestResults(ids), heldout = try heldoutTakes(since: since) { sets == [TestSet.dictationsID] ? takes : try testRecordings(sets: [TestSet.dictationsID]) }
+        let latest = try latestResults(ids), heldout = try heldoutTakes(since: since) {
+            // The rule's dictations are English's (see `heldoutTakes`), whatever this scores.
+            sets == [TestSet.dictationsID] && language == Language.english ? takes : try testRecordings(sets: [TestSet.dictationsID])
+        }
         for take in takes {
             var results: [String: (text: String, latency: Double)] = [:]
             for case let (model, text?, latency, _) in latest[take.id] ?? [] where results[model] == nil { results[model] = (text, latency) }
@@ -290,10 +297,10 @@ extension Store {
     /// Words you had to fix (spec › Scoring): the guess shown in review against the final text over the approved
     /// dictations of the last `days` (not Left out, not to check), and the best single model on the same dictations:
     /// the one with the fewest words wrong among those that succeeded on every one of them.
-    public func wordsFixed(days: Int = 30) throws -> (fixed: Score, best: (model: String, score: Score)?) {
+    public func wordsFixed(days: Int = 30, language: String = Language.english) throws -> (fixed: Score, best: (model: String, score: Score)?) {
         let cutoff = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-Double(days) * 86_400))
         var fixed = Score(), models: [String: Score]?
-        let takes = try testRecordings(sets: [TestSet.dictationsID]).filter { $0.createdAt >= cutoff }
+        let takes = try testRecordings(sets: [TestSet.dictationsID], language: language).filter { $0.createdAt >= cutoff }
         let latest = try latestResults(takes.map(\.id))
         for take in takes {
             guard let guess = take.guess, let final = take.finalText else { continue }

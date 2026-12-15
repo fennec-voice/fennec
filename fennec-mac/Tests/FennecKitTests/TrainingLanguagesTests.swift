@@ -113,7 +113,7 @@ import Testing
     let kept = try #require(t.f.app.history.first { $0.status == .approved })
     // In Bulgarian, For training later: it waits, and English's speech for training doesn't count it.
     #expect(kept.isTrainingSpeech && kept.language == "bg" && kept.use == .training && !kept.trains && kept.finalText == training.phrases[0].text)
-    #expect(Suggestions.waitingMinutes(t.f.app.history, language: "bg") > 0 && t.f.app.suggestions.minutes == 0)
+    #expect(t.f.app.suggestions.minutes == 0 && t.f.app.suggestions("bg").minutes == 0)
     #expect(t.f.defaults.object(forKey: DefaultsKey.trainingRound + ".bg") as? Int == 0 && t.f.defaults.object(forKey: DefaultsKey.trainingRound) == nil)
     // English's round, over a sentence with the same text, doesn't count the Bulgarian take.
     let english = try VoiceTest(dictation: t.f.app, defaults: t.f.defaults, recorder: FakeCapture(), training: true, phrases: [training.phrases[0]])
