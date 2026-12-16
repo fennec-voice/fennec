@@ -506,8 +506,11 @@ Is it working, what's next, and how a dictation is made right now.
   - **Turn on** an imported model of your voice that isn't on.
 - **How your dictation is made:** three cards joined by chevrons, which
   give their order (no step numbers). "N models listen": the models in use
-  with each one's words wrong (ⓘ: on which dictations) and Yours on the
-  speaker's model, linking to Models. "GPT-6 Luna combines", with what
+  with each one's words wrong (ⓘ: on which dictations), a dash where there is
+  nothing to score yet, and Yours on the speaker's model, linking to Models.
+  With more than one language, a section per language, each with its own
+  models and their words wrong on its own dictations (or its voice test's
+  phrases until it has some). "GPT-6 Luna combines", with what
   combining costs a minute of dictation once there is a cost, as Models
   shows it. "You check, then paste", with
   [words you had to fix](#scoring) in the last 30 days in large type (ⓘ: over

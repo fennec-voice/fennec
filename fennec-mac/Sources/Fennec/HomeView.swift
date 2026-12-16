@@ -9,8 +9,9 @@ struct HomeView: View {
     /// The gallery's problems, which it can't make (a microphone not allowed).
     var shown: [Need]?
     @AppStorage(DefaultsKey.combining) private var combining = "openai"
-    @State private var scores: [String: Score] = [:]
-    @State private var phrases: Int?
+    /// Each language's scores, and the test phrases they are on while it has no scored dictations yet.
+    @State private var scores: [String: [String: Score]] = [:]
+    @State private var phrases: [String: Int] = [:]
     @State private var fixed: (fixed: Score, best: (model: String, score: Score)?)?
     /// What combining costs a minute of dictation, as Models shows it.
     @State private var combineCost: Double?
@@ -85,20 +86,27 @@ struct HomeView: View {
 
     // MARK: How your dictation is made
 
+    /// The languages whose models Home lists: the speaker's that a model hears, each in its own section once there are two.
+    private var languages: [String] { dictation.languageChoices.filter { $0 != Language.mixed } }
     private var made: some View {
-        let active = dictation.models.active, listening = paused ? active.filter { $0.isLocal } : active
+        let sections = languages.count > 1 ? languages.map { ($0, dictation.models(for: $0)) } : [(Language.english, dictation.models.active)]
+        var seen = Set<String>()
+        let active = sections.flatMap(\.1).filter { seen.insert($0.id).inserted }, listening = paused ? active.filter { $0.isLocal } : active
         let llm = Combiner.models.first { $0.id == combining }?.name
         return HStack(alignment: .top, spacing: Spacing.s) {
-            card(paused ? "\(listening.count) of \(active.count) models can listen" : "\(active.count) model\(active.count == 1 ? "" : "s") listen\(active.count == 1 ? "s" : "")",
-                 info: phrases.map { "Words wrong on the same \($0) test phrases. The test set is the starting choice; your real dictations confirm it." }
-                    ?? "Words wrong on the same \(scores.values.first?.count ?? 0) dictations\(dictation.models.own.keys.contains { dictation.models.enabled.contains($0) } ? ", none of them speech your own model learned from" : "").") {
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    ForEach(active) { model in
-                        HStack {
-                            ModelName(lab: model.labName) { HStack(spacing: 6) { Text(model.name).lineLimit(1); if model.isOwn { YoursBadge() } } }
-                            Spacer()
-                            Text(paused && model.isCloud ? "Paused" : percent(scores[model.id]?.wer)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
-                        }.font(.system(size: 13)).opacity(paused && model.isCloud ? 0.6 : 1)
+            card(paused ? "\(listening.count) of \(active.count) models can listen" : "\(active.count) model\(active.count == 1 ? "" : "s") listen\(active.count == 1 ? "s" : "")", info: modelsInfo) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    ForEach(sections, id: \.0) { language, models in
+                        VStack(alignment: .leading, spacing: Spacing.xs) {
+                            if sections.count > 1 { Text(Language.name(language)).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader) }
+                            ForEach(models) { model in
+                                HStack(alignment: .lastTextBaseline) {
+                                    ModelName(lab: model.labName) { HStack(spacing: 6) { Text(model.name).lineLimit(1); if model.isOwn { YoursBadge() } } }
+                                    Spacer()
+                                    Text(paused && model.isCloud ? "Paused" : percent(scores[language]?[model.id]?.wer)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
+                                }.font(.system(size: 13)).opacity(paused && model.isCloud ? 0.6 : 1)
+                            }
+                        }
                     }
                 }
                 Button("Models") { open(.models) }.buttonStyle(.fennecLink).font(.system(size: 13))
@@ -119,6 +127,15 @@ struct HomeView: View {
                 Button("Dictations") { open(.dictations) }.buttonStyle(.fennecLink).font(.system(size: 13))
             }
         }.fixedSize(horizontal: false, vertical: true)
+    }
+    /// On which takes the words wrong are: the same dictations, or a new install's test phrases.
+    private var modelsInfo: String {
+        let own = dictation.models.own.keys.contains { dictation.models.enabled.contains($0) } ? ", none of them speech your own model learned from" : ""
+        guard languages.count > 1 else {
+            if let count = phrases[Language.english] { return "Words wrong on the same \(count) test phrases. The test set is the starting choice; your real dictations confirm it." }
+            return "Words wrong on the same \(scores[Language.english]?.values.first?.count ?? 0) dictations\(own)."
+        }
+        return "Words wrong on each language’s own dictations\(own), or on its test phrases until it has some. A dash: nothing to score yet."
     }
     private var chevron: some View { Image(systemName: "chevron.right").foregroundStyle(Palette.secondaryLabel).frame(maxHeight: .infinity).accessibilityHidden(true) }
     private func card(_ title: String, info: String?, @ViewBuilder content: () -> some View) -> some View {
@@ -151,15 +168,19 @@ struct HomeView: View {
     }
 
     private func load() {
-        // Home scores English's dictations: the models in use that hear English.
-        let store = dictation.store, active = dictation.models.active.filter { $0.hears(Language.english) }.map(\.id)
-        let since = dictation.models.own.mapValues(\.created_at)
-        scores = (try? store.scores(models: active, sets: [TestSet.dictationsID], since: since)) ?? [:]
-        phrases = nil
-        // A new install: the test set it recorded in Setup.
-        if scores.values.allSatisfy({ $0.count == 0 }), let set = TestSet.newInstall((try? store.testSets()) ?? []) {
-            scores = (try? store.scores(models: active, sets: [set.id])) ?? [:]
-            phrases = scores.values.first?.count
+        // Each language scores its own dictations: its models that hear it.
+        let store = dictation.store, since = dictation.models.own.mapValues(\.created_at)
+        scores = [:]; phrases = [:]
+        for language in languages.count > 1 ? languages : [Language.english] where !Language.unspaced.contains(language) {
+            let ids = (languages.count > 1 ? dictation.models(for: language) : dictation.models.active.filter { $0.hears(language) }).map(\.id)
+            var scored = (try? store.scores(models: ids, sets: [TestSet.dictationsID], since: since, language: language)) ?? [:]
+            // None yet: the test set recorded in Setup, or the language's voice test.
+            let set = language == Language.english ? TestSet.newInstall((try? store.testSets()) ?? [])?.id : dictation.currentSet(language)
+            if scored.values.allSatisfy({ $0.count == 0 }), let set {
+                scored = (try? store.scores(models: ids, sets: [set], language: language)) ?? [:]
+                phrases[language] = scored.values.first?.count
+            }
+            scores[language] = scored
         }
         fixed = try? store.wordsFixed()
         combineCost = try? store.combiningCost(method: combining)
