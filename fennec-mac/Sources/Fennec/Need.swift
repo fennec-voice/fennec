@@ -65,12 +65,6 @@ enum Need: CaseIterable {
 }
 
 extension Suggestions.Next {
-    /// The menu's line under Worth doing next.
-    var item: String? {
-        switch self {
-        case .dictate: nil; case .tune: "Tune: Compare Models on Your Dictations…"; case .train: "Train Your Own Model"; case .turnOn(let name): "Turn On \(name)"; case .download(let name): "Download \(name)"
-        }
-    }
     /// What Home's card and the notification say.
     func line(_ suggestions: Suggestions) -> String {
         switch self {

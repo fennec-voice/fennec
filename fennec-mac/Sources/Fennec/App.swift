@@ -112,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal(); NSApp.terminate(nil); return
         }
         installApplicationMenu()
+        // In the Dock and ⌘-Tab only while one of Fennec's windows is open, never for the panel alone (spec › Menu bar).
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { AppDelegate.updateDockIcon() } }
+            }
+        }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.button?.toolTip = "Fennec · \(GlobalShortcut.label) to dictate"
         dictation.showPanel = { [weak self] frame in self?.showPanel(frame: frame) }
@@ -171,6 +177,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if defaults.bool(forKey: DefaultsKey.onboardingStarted), !defaults.bool(forKey: DefaultsKey.onboardingCompleted) { openSetup() }
     }
 
+    /// A window that can be main is one of Fennec's own or Sparkle's; the panel and alerts cannot. Asked after a close, so
+    /// the closing window is gone.
+    private static func updateDockIcon() {
+        let policy: NSApplication.ActivationPolicy = NSApp.windows.contains { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) } ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        // Without it the menu bar keeps the previous app's menus until Fennec is activated again.
+        if policy == .regular { NSApp.activate() }
+    }
+
     private func installApplicationMenu() {
         let menu = NSMenu()
         let app = NSMenuItem(); app.submenu = NSMenu()
@@ -199,9 +215,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The menu bar icon and its menu (spec › Menu bar): the badge only for a problem, never for a suggestion.
     private func updateStatus() {
         guard status != nil else { return }
-        let phase = dictation.phase, needs = Need.all(dictation), next = dictation.suggestions.next?.item
-        let choices = dictation.languageChoices.count > 1 ? dictation.languageChoices : []
-        let key = "\(phase)|\(needs)|\(String(describing: next))|\(updateWaiting)|\(GlobalShortcut.label)|\(choices)|\(dictation.language)"
+        let phase = dictation.phase, needs = Need.all(dictation)
+        let key = "\(phase)|\(needs)|\(updateWaiting)|\(GlobalShortcut.label)"
         guard key != lastStatus else { return }
         lastStatus = key
         let working = phase == .transcribing || phase == .combining
@@ -221,58 +236,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let first = NSApp.mainMenu?.items.first?.submenu?.items.first { first.title = title; first.action = action }
         _ = add(title, action, key: GlobalShortcut.key, modifiers: GlobalShortcut.flags)
         if phase != .idle { _ = add("Cancel Dictation", #selector(cancelDictation), key: "\u{1b}", modifiers: []) }
-        else { _ = add("Copy Last Dictation", #selector(copyLast), key: "c", modifiers: [.control, .command]).isEnabled = lastText != nil }
-        // Only when there is more than one choice: the choices, the dictation language ticked.
-        if !choices.isEmpty {
-            let languages = NSMenu()
-            for code in choices {
-                let item = languages.addItem(withTitle: Language.name(code), action: #selector(dictateIn(_:)), keyEquivalent: "")
-                item.target = self; item.representedObject = code; item.state = code == dictation.language ? .on : .off
-            }
-            add("Dictate In", nil).submenu = languages
-        }
         // Unfinished Setup is already the first item while idle, so Needs you leaves it out then.
         let listed = finishSetup ? needs.filter { $0 != .setup } : needs
         if !listed.isEmpty {
             menu.addItem(.separator()); menu.addItem(.sectionHeader(title: "Needs you"))
             for need in listed { add(need.item, #selector(fix(_:))).representedObject = need }
         }
-        // A waiting update shows even beside a problem; Home's suggestion only when nothing needs you.
-        let suggestion = needs.isEmpty ? next : nil
-        if updateWaiting || suggestion != nil {
-            menu.addItem(.separator()); menu.addItem(.sectionHeader(title: "Worth doing next"))
-            if updateWaiting { _ = add("Update Fennec…", #selector(showUpdate)) }
-            if let suggestion { _ = add(suggestion, #selector(doNext)) }
-        }
         menu.addItem(.separator())
         _ = add("Open Fennec", #selector(openFennec))
-        _ = add("Dictations", #selector(openDictations))
-        _ = add("Tuning", #selector(openTuning))
         _ = add("Settings…", #selector(openSettings), key: ",")
         menu.addItem(.separator())
         _ = add("Report a Problem…", #selector(reportProblem))
         _ = add("Suggest an Idea…", #selector(suggestIdea))
         menu.addItem(.separator())
-        if let updater, !updateWaiting { menu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target = updater }
+        // An update found in the background that waits takes Check for Updates…'s place.
+        if updateWaiting { _ = add("Update Fennec…", #selector(showUpdate)) }
+        else if let updater { menu.addItem(withTitle: "Check for Updates…", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "").target = updater }
         menu.addItem(withTitle: "Quit Fennec", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
     }
-    /// The newest final text, for a paste that went to the wrong place.
-    private var lastText: String? { dictation.history.first { $0.finalText != nil && !$0.isTrainingSpeech && $0.status == .approved }?.finalText }
 
     @objc private func toggle() { shortcutPressed() }
     @objc private func finishSetupChosen() { openSetup() }
     @objc private func cancelDictation() { dictation.cancel() }
-    @objc private func dictateIn(_ item: NSMenuItem) { if let code = item.representedObject as? String { dictation.language = code } }
-    @objc private func copyLast() {
-        guard let text = lastText else { return }
-        PasteTarget.clipboard.clearContents(); PasteTarget.clipboard.setString(text, forType: .string)
-    }
     @objc private func fix(_ item: NSMenuItem) { (item.representedObject as? Need)?.open() }
-    @objc private func doNext() {
-        guard let next = dictation.suggestions.next else { return }
-        next.run(dictation)
-    }
     @objc private func showUpdate() { updater?.checkForUpdates(nil) }
     /// Nightly builds are looked for every hour, Sparkle's shortest interval; releases once a day.
     private func channelChanged(check: Bool) {
@@ -282,8 +269,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if check && nightly { updater.checkForUpdatesInBackground() }
     }
     @objc private func openFennec() { openLibrary(section: .home) }
-    @objc private func openDictations() { openLibrary(section: .dictations) }
-    @objc private func openTuning() { openLibrary(section: .tuning) }
     @objc private func openSettings() { openLibrary(section: .settings) }
     @objc private func reportProblem() { Feedback.open(.problem, dictation: dictation, serverConnected: train?.client != nil) }
     @objc private func suggestIdea() { Feedback.open(.idea, dictation: dictation, serverConnected: train?.client != nil) }
@@ -617,7 +602,7 @@ enum DefaultsKey {
     static let languageModels = "languageModels"
 }
 
-/// Sparkle's gentle reminders: Fennec has no Dock icon, so a scheduled update shows at once only in focus, otherwise as Update Fennec… in the menu.
+/// Sparkle's gentle reminders: Fennec has no Dock icon while its windows are closed, so a scheduled update shows at once only in focus, otherwise as Update Fennec… in the menu.
 extension AppDelegate: @preconcurrency SPUStandardUserDriverDelegate {
     var supportsGentleScheduledUpdateReminders: Bool { true }
     func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool { immediateFocus }

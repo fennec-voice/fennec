@@ -377,7 +377,7 @@ import Testing
     #expect(f.app.suggestions.newest == nil)
 }
 
-@Test @MainActor func notNowPostponesTheSuggestionAndTheMenuNamesIt() throws {
+@Test @MainActor func notNowPostponesTheSuggestion() throws {
     let f = try fixture(); defer { f.cleanup() }
     for _ in 0..<20 {
         let (take, processed) = try f.take()
@@ -385,7 +385,7 @@ import Testing
         _ = try f.store.approve(recordingID: take.id, consolidationID: f.store.addConsensus(recordingID: take.id, transcriptID: transcript, text: "Approved."), text: "Approved.")
     }
     f.app.refreshHistory()
-    #expect(f.app.suggestions.next == .tune && Suggestions.Next.tune.item == "Tune: Compare Models on Your Dictations…")
+    #expect(f.app.suggestions.next == .tune)
     f.app.notNow()
     #expect(f.app.suggestions.next == nil && f.defaults.string(forKey: DefaultsKey.tuneNotNow) != nil)
     // A model of your voice to turn on comes first; Not now waits for another one.
@@ -393,7 +393,7 @@ import Testing
         {"format":1,"name":"Fennec v1","base":"fast","runtime":"whisper","files":[],"trained_on":[],"heldout_wer":null,"created_at":"2026-10-14T18:02:00Z"}
         """.utf8))
     f.app.models.packages = [(package, f.root.appendingPathComponent("models/fennec-v1.fennecmodel"))]
-    #expect(f.app.suggestions.next == .turnOn("Fennec v1") && Suggestions.Next.turnOn("Fennec v1").item == "Turn On Fennec v1")
+    #expect(f.app.suggestions.next == .turnOn("Fennec v1"))
     f.app.notNow()
     #expect(f.app.suggestions.next == nil)
     f.app.tuned()

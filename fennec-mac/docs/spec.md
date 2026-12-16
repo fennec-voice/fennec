@@ -124,22 +124,13 @@ Suggestions never badge it. Its menu:
 - **Start Dictation** ⌃R, or **Finish Setup…** ⌃R until Setup is finished,
   which opens Setup even while one of its takes is recording; while
   dictating, **Finish Dictation** ⌃R and **Cancel Dictation** Esc instead.
-- **Copy Last Dictation** ⌃⌘C copies the newest final text, for a paste that
-  went to the wrong place.
-- **Dictate In**, only when there is more than one
-  [choice](#languages): a submenu with each of them, the dictation language
-  ticked.
 - When something is due, a short section: under **Needs you**, one item per
   problem that opens its fix (Finish Setup…, left out while the first item
   offers it; Allow the Microphone…,
   OpenRouter Didn't Accept Your Key…, OpenRouter Is Out of Credit…, Review a
   Recovered Recording…, Collect From Your Server, which collects now and
-  opens Training at the session's card). Under **Worth doing next**,
-  **Update Fennec…** while an update found in the background waits (it opens
-  Sparkle's update window, even beside a problem), and, when nothing needs
-  you, Setup included, Home's suggestion (Tune: Compare Models on Your Dictations…, which opens
-  [New tune…](#tuning) with English and Past dictations chosen).
-- **Open Fennec** (Home), **Dictations**, **Tuning**, **Settings…** ⌘,.
+  opens Training at the session's card). Suggestions stay on Home.
+- **Open Fennec** (Home), **Settings…** ⌘,.
 - **Report a Problem…** and **Suggest an Idea…** open GitHub's Problem or
   Idea form in the browser with Mac app chosen; the speaker writes, or
   dictates, there. A problem's Diagnostics field is filled in with technical
@@ -150,7 +141,8 @@ Suggestions never badge it. Its menu:
   which keys are saved (names only), the current problems, and how many
   kept dictations, training speech, voice test takes and models of your own
   there are. Never a key, a dictation's text or audio, a name, an address or a path.
-- **Check for Updates…** (in a release, unless Update Fennec… is showing),
+- **Check for Updates…** in a release, or **Update Fennec…** instead while an
+  update found in the background waits (it opens Sparkle's update window);
   **Quit Fennec** ⌘Q.
 
 A release updates itself: Sparkle downloads an update in the background and
@@ -162,7 +154,9 @@ session ends. With Settings › Fennec › Get nightly builds for testing on, it
 also offers nightly builds of `main` and looks for them every hour. A build from
 source never updates itself ([Releasing](releasing.md)).
 
-No Dock icon (`LSUIElement`). The app icon (see the
+No Dock icon while Fennec's windows are closed (`LSUIElement`): it shows
+in the Dock and ⌘-Tab, with Fennec's menus in the menu bar, only while one of
+its windows is open or minimized, never for the panel. The app icon (see the
 [style guide](style-guide.md#app-icon)) shows in Finder, Spotlight
 and permission prompts.
 
@@ -393,7 +387,7 @@ it; otherwise it never shows. It names a language by its two-letter code
 
 - **Listening:** a segmented control with each choice, the dictation
   language selected; a click changes it. It doesn't take the focus, and
-  Tab doesn't change it; Dictate In in the menu bar menu changes it too.
+  Tab doesn't change it.
   Nothing has been sent, so a change costs nothing.
 - **Review:** a pop-up button with this dictation's own language, "EN",
   that [hears it again](#hearing-it-again) as another; its menu names the
@@ -510,11 +504,13 @@ Is it working, what's next, and how a dictation is made right now.
     Fennec doesn't have yet: "A model of your voice is ready". **Download**
     starts it and opens Training at its card.
   - **Turn on** an imported model of your voice that isn't on.
-  The same suggestion appears in the menu bar menu.
 - **How your dictation is made:** three cards joined by chevrons, which
   give their order (no step numbers). "N models listen": the models in use
-  with each one's words wrong (ⓘ: on which dictations) and Yours on the
-  speaker's model, linking to Models. "GPT-6 Luna combines", with what
+  with each one's words wrong (ⓘ: on which dictations), a dash where there is
+  nothing to score yet, and Yours on the speaker's model, linking to Models.
+  With more than one language, a section per language, each with its own
+  models and their words wrong on its own dictations (or its voice test's
+  phrases until it has some). "GPT-6 Luna combines", with what
   combining costs a minute of dictation once there is a cost, as Models
   shows it. "You check, then paste", with
   [words you had to fix](#scoring) in the last 30 days in large type (ⓘ: over
@@ -1291,9 +1287,9 @@ it was before languages.
   the speaker's languages, or **Mixed**, for a dictation that mixes them or
   could be any. It starts as English, is kept between dictations and
   launches, and changes the moment the speaker chooses, whatever happens to
-  the dictation after: in the menu's **Dictate In**, in the panel while
-  listening, or by [hearing a dictation again](#hearing-it-again). Nothing
-  works the language out by itself yet.
+  the dictation after: in the panel while listening, or by
+  [hearing a dictation again](#hearing-it-again). Nothing works the language
+  out by itself yet.
 - **Each language has its own cloud models.** English's are the cloud
   models in use, as before languages. Another language's are the ones its
   [tune](#tune-with-a-voice-test) last set that are still in
@@ -2098,9 +2094,8 @@ Settings with English alone, then Bulgarian added. Four takes, each
 started from the menu bar menu and copied: an English one as English; a
 Bulgarian one heard as English, then heard again as Bulgarian with ⌘L,
 which makes Bulgarian the dictation language; a mixed one, a click on
-Mixed while listening; and, after the menu's Dictate In
-set English again, an English one heard again as Bulgarian and stopped
-with Esc. Then Dictations, with the Bulgarian one For training and the
+Mixed while listening; and an English one, a click on English while
+listening, heard again as Bulgarian and stopped with Esc. Then Dictations, with the Bulgarian one For training and the
 mixed one For training later, and Models. `--audio` holds the four takes in that order;
 the cassette's were made with ElevenLabs Multilingual v2 through
 OpenRouter's `/api/v1/audio/speech`.
@@ -2242,7 +2237,7 @@ keys or displays they name.
 ### Languages
 
 - [ ] With English alone, or a second language none of its models hears, no language control or menu item shows; with more than one choice, the panel's control names languages by their two-letter codes (EN, BG); with English alone, and every speech and combining request is byte for byte what it was before languages.
-- [ ] Settings adds a language a cloud model in the catalog hears, and removes it; English can't be removed. Dictate In and the segmented control while listening (a click; it never takes the focus) show and change the dictation language at once, and it is kept across launches; only the choices one of their models can hear are offered.
+- [ ] Settings adds a language a cloud model in the catalog hears, and removes it; English can't be removed. The segmented control while listening (a click; it never takes the focus) shows and changes the dictation language at once, and it is kept across launches; only the choices one of their models can hear are offered.
 - [ ] A dictation in one language is heard by that language's models that hear it, asked in it; a Mixed one by those of any language that hear every choice and can be sent no language; the recording stores its language.
 - [ ] Until another language's models are chosen, or once none of them is in the catalog, its dictations go to the English models that hear it, as before; choosing them changes nothing for English; Remove and adding again keeps them.
 - [ ] Adding a language opens New tune… with it and A voice test; its first voice test asks the combining LLM for its phrases once, sending none of the speaker's data, keeps them with at least 20 usable phrases and offers Try again otherwise; a later tune reuses them. The voice test in Bulgarian records those phrases, ranks only the cloud models the key can use that hear Bulgarian, asks each in Bulgarian and keeps its takes apart from English's; with none it says so; Use these models for Bulgarian sets exactly the ticked models as Bulgarian's, and closing or Not now changes no models.
@@ -2300,7 +2295,7 @@ keys or displays they name.
 ### Home, Dictations and suggestions
 
 - [ ] Home shows the models in use, the combining model, words you had to fix and the speech for training; a problem shows as a problem card with its fix, a suggestion as Worth doing next with Not now, and never both alike.
-- [ ] The menu bar badge shows only for problems; the menu shows Needs you or Worth doing next, Copy Last Dictation, Open Fennec, Dictations, Tuning and Settings….
+- [ ] The menu bar badge shows only for problems; the menu shows Needs you, Open Fennec and Settings…, never a suggestion.
 - [ ] Tune is suggested after 20 dictations since the last finished tune on past dictations (or Setup), used or not, and opens New tune… with English and Past dictations; Train at 30 minutes For training, then when the new minutes match the newest model's.
 - [ ] Every approved dictation appears in Dictations, and its sheet has one player, each model's text with errors marked against the final text, and its use.
 - [ ] For training and Left out change exports and scores as named, for one dictation or several; ⌘L works outside text fields only.
