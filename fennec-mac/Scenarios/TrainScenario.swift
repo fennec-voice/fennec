@@ -211,8 +211,9 @@ final class TrainScenario: Scenario {
     }
     /// Dictations, All, searched for `words`, and its one row chosen.
     private func find(_ words: String) {
-        menu("Dictations")
+        menu("Open Fennec")
         XCTAssert(window.waitForExistence(timeout: 10))
+        window.typeKey("2", modifierFlags: .command)
         window.radioButtons["All"].click()
         let search = window.textFields["Search dictations"]
         search.click(); search.typeKey("a", modifierFlags: .command); search.typeText(words)

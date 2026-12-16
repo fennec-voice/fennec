@@ -2,7 +2,7 @@ import XCTest
 
 /// Dictating in two languages after Setup's quick path: Bulgarian added in Settings, then four takes from the audio folder
 /// (English, Bulgarian, mixed, English) set through each way in: the default, hearing it again in Review, a click while
-/// listening, the menu's Dictate In, and a hearing again stopped with Esc; then Dictations and Models.
+/// listening, and a hearing again stopped with Esc; then Dictations and Models.
 @MainActor
 final class LanguagesScenario: Scenario {
     private lazy var window = app.windows["Fennec"]
@@ -37,14 +37,8 @@ final class LanguagesScenario: Scenario {
         try dictate("bulgarian", again: "Bulgarian")
         // Mixed: a click while listening moves from Bulgarian to Mixed.
         try dictate("mixed", click: "Mixed")
-        // Back to English from the menu, then a hearing again as Bulgarian stopped with Esc.
-        let status = app.statusItems.firstMatch
-        status.click()
-        status.menuItems["Dictate In"].hover()
-        let english = status.menuItems["Dictate In"].menuItems["English"]
-        XCTAssert(english.waitForExistence(timeout: 5), "The menu has no Dictate In › English.")
-        english.click()
-        try dictate("english-stopped", again: "Bulgarian", stop: true)
+        // Back to English with a click while listening, then a hearing again as Bulgarian stopped with Esc.
+        try dictate("english-stopped", click: "English", again: "Bulgarian", stop: true)
 
         window.click()
         window.typeKey("2", modifierFlags: .command)
@@ -84,7 +78,7 @@ final class LanguagesScenario: Scenario {
         panel.buttons["Close"].click()
         XCTAssert(panel.waitForNonExistence(timeout: 10), "The panel stayed open after \(name).")
     }
-    /// The open menu's item: a pop-up's, not the menu bar menu's hidden Dictate In.
+    /// The open menu's item, the first one hittable.
     private func choose(_ item: String) {
         let items = app.menuItems.matching(NSPredicate(format: "title == %@", item))
         let deadline = Date().addingTimeInterval(5)
