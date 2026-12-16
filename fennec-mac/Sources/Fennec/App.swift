@@ -112,6 +112,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.runModal(); NSApp.terminate(nil); return
         }
         installApplicationMenu()
+        // In the Dock and ⌘-Tab only while one of Fennec's windows is open, never for the panel alone (spec › Menu bar).
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { AppDelegate.updateDockIcon() } }
+            }
+        }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.button?.toolTip = "Fennec · \(GlobalShortcut.label) to dictate"
         dictation.showPanel = { [weak self] frame in self?.showPanel(frame: frame) }
@@ -169,6 +175,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             defaults.set(true, forKey: DefaultsKey.hasLaunched); defaults.set(true, forKey: DefaultsKey.onboardingStarted)
             openSetup()
         } else if defaults.bool(forKey: DefaultsKey.onboardingStarted), !defaults.bool(forKey: DefaultsKey.onboardingCompleted) { openSetup() }
+    }
+
+    /// A window that can be main is one of Fennec's own or Sparkle's; the panel and alerts cannot. Asked after a close, so
+    /// the closing window is gone.
+    private static func updateDockIcon() {
+        let policy: NSApplication.ActivationPolicy = NSApp.windows.contains { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) } ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        // Without it the menu bar keeps the previous app's menus until Fennec is activated again.
+        if policy == .regular { NSApp.activate() }
     }
 
     private func installApplicationMenu() {
@@ -617,7 +633,7 @@ enum DefaultsKey {
     static let languageModels = "languageModels"
 }
 
-/// Sparkle's gentle reminders: Fennec has no Dock icon, so a scheduled update shows at once only in focus, otherwise as Update Fennec… in the menu.
+/// Sparkle's gentle reminders: Fennec has no Dock icon while its windows are closed, so a scheduled update shows at once only in focus, otherwise as Update Fennec… in the menu.
 extension AppDelegate: @preconcurrency SPUStandardUserDriverDelegate {
     var supportsGentleScheduledUpdateReminders: Bool { true }
     func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool { immediateFocus }

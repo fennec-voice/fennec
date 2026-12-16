@@ -162,7 +162,9 @@ session ends. With Settings › Fennec › Get nightly builds for testing on, it
 also offers nightly builds of `main` and looks for them every hour. A build from
 source never updates itself ([Releasing](releasing.md)).
 
-No Dock icon (`LSUIElement`). The app icon (see the
+No Dock icon while Fennec's windows are closed (`LSUIElement`): it shows
+in the Dock and ⌘-Tab, with Fennec's menus in the menu bar, only while one of
+its windows is open or minimized, never for the panel. The app icon (see the
 [style guide](style-guide.md#app-icon)) shows in Finder, Spotlight
 and permission prompts.
 
