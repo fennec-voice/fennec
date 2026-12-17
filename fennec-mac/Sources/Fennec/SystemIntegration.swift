@@ -11,6 +11,8 @@ final class GlobalShortcut {
     static var label: String { UserDefaults.standard.string(forKey: DefaultsKey.shortcutLabel) ?? "⌃R" }
     static var key: String { UserDefaults.standard.string(forKey: DefaultsKey.shortcutCharacter) ?? "r" }
     static var flags: NSEvent.ModifierFlags { NSEvent.ModifierFlags(rawValue: UInt(UserDefaults.standard.object(forKey: DefaultsKey.shortcutFlags) as? Int ?? Int(NSEvent.ModifierFlags.control.rawValue))) }
+    /// Whether the dictation shortcut is ⌘ and this key, so a button that uses it shows no key.
+    static func isCommand(_ key: String) -> Bool { Self.key == key && flags == .command }
     private var nextID: UInt32 = 1
     private var hotkey: EventHotKeyRef?
     private var handler: EventHandlerRef?

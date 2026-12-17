@@ -157,8 +157,8 @@ final class ReviewTextView: NSTextView {
         previewing = false; isEditable = controller.phase == .review
     }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        // ⌘1–⌘9 pick the previewed mark's readings; any other command (⌘Z, ⌘V…) acts on the text.
-        if previewing, !(event.charactersIgnoringModifiers.flatMap(Int.init).map { (1...9).contains($0) } ?? false) { endPreview() }
+        // ⌘1–⌘9 pick the previewed mark's readings and ⌘P plays the recording; any other command (⌘Z, ⌘V…) acts on the text.
+        if previewing, event.charactersIgnoringModifiers != "p", !(event.charactersIgnoringModifiers.flatMap(Int.init).map { (1...9).contains($0) } ?? false) { endPreview() }
         return super.performKeyEquivalent(with: event)
     }
     override func mouseDown(with event: NSEvent) { endPreview(); super.mouseDown(with: event) }

@@ -90,7 +90,12 @@ struct PanelView: View {
                     .font(.status).accessibilityAddTraits(.isHeader)
                 if let selected { InfoButton(reason(selected), label: "Why this word is marked") }
                 else if open > 0 { InfoButton(legend, label: "What the marks mean") }
-                if dictation.languageChoices.count > 1 { Spacer(); HeardAs(language: dictation.recording?.language ?? Language.english, choices: dictation.languageChoices, enabled: dictation.phase == .review && dictation.contextRetry != .running,
+                Spacer(minLength: Spacing.l)
+                // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
+                if dictation.phase == .review, !dictation.approving, let recording = dictation.recording {
+                    DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true, folded: true)
+                }
+                if dictation.languageChoices.count > 1 { HeardAs(language: dictation.recording?.language ?? Language.english, choices: dictation.languageChoices, enabled: dictation.phase == .review && dictation.contextRetry != .running,
                                                                     choose: dictation.hearAgain).fixedSize() }
             }
             if let reason = dictation.notHeardAgain { StatusLine(kind: .warning, text: "Couldn’t hear it again: \(reason)") }
@@ -245,7 +250,7 @@ struct PanelView: View {
     }
     /// Try again with context ⌘T, unless ⌘T is the dictation shortcut; its ⓘ shows exactly what is sent and where.
     @ViewBuilder private var tryWithContext: some View {
-        let key = GlobalShortcut.key == "t" && GlobalShortcut.flags == .command ? nil : "⌘T"
+        let key = GlobalShortcut.isCommand("t") ? nil : "⌘T"
         if let context = dictation.context {
             InfoButton(label: "What Try again with context sends") {
                 Text("One more request to \(dictation.contextRoute ?? "the LLM"), with this:")
@@ -316,7 +321,7 @@ private struct HeardAs: NSViewRepresentable {
     }
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.choose = choose; button.isEnabled = enabled
-        let taken = GlobalShortcut.key == "l" && GlobalShortcut.flags == .command, shown = choices + [language, "\(taken)"]
+        let taken = GlobalShortcut.isCommand("l"), shown = choices + [language, "\(taken)"]
         // Rebuilt only when what it offers changes, so an open menu stays open while the review changes.
         guard shown != context.coordinator.shown else { return }
         context.coordinator.shown = shown

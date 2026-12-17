@@ -401,7 +401,7 @@ struct DictationSheet: View {
                 Spacer()
                 if let position { stepper(position) }
             }
-            DictationPlayer(url: raw, typing: typing, length: take.duration)
+            DictationPlayer(url: raw, typing: typing)
             if take.finalText != nil { editor } else if take.toCheck == nil {
                 HStack { Text(take.keptLine).font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel); Spacer(); run(primary: take.status != .cancelled) }
             }
@@ -647,40 +647,66 @@ struct DeleteSheet: View {
     }
 }
 
-/// One player for a dictation, as recorded: Play (Space), the position and the time.
+/// One player for a dictation, as recorded: Play, the position and the time, read from the file. Its key is Space, or ⌘P
+/// while the text is being typed (none when ⌘P is the dictation shortcut). Folded, it is Play alone until first pressed,
+/// and nothing without audio.
 struct DictationPlayer: View {
     let url: URL?
     let typing: Bool
-    /// The recording's length, until the player has the file.
-    let length: Double
+    var folded = false
+    @State private var unfolded = false
     @State private var player: AVAudioPlayer?
+    @State private var missing = false
     @State private var position = 0.0
     @State private var playing = false
-    private var duration: Double { player?.duration ?? length }
     @State private var error: String?
-    private let tick = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+    private var duration: Double { player?.duration ?? 0 }
     var body: some View {
-        if url == nil { Text("No audio was captured before this take ended.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel) } else {
-            HStack(spacing: Spacing.m) {
-                Button(action: playOrPause) { KeyLabel(title: playing ? "Pause" : "Play", key: "Space") }.buttonStyle(FennecButtonStyle())
-                    .keyboardShortcut(typing ? nil : KeyboardShortcut(.space, modifiers: []))
-                Slider(value: Binding(get: { position }, set: { position = $0; player?.currentTime = $0 }), in: 0...max(0.1, duration)).accessibilityLabel("Position")
-                    .accessibilityValue(clock(position))
-                Text("\(clock(position)) / \(clock(duration))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
+        Group {
+            if missing, folded { EmptyView() } else if missing { Text("No audio was captured before this take ended.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel) } else {
+                HStack(spacing: Spacing.m) {
+                    Button(action: playOrPause) {
+                        if let key { KeyLabel(title: playing ? "Pause" : "Play", key: key.cap) } else { Text(playing ? "Pause" : "Play") }
+                    }.buttonStyle(FennecButtonStyle()).keyboardShortcut(key?.shortcut)
+                    if !folded || unfolded { bar }
+                }
+                if let error { Text(error).font(.meta).foregroundStyle(Palette.secondaryLabel) }
             }
-            .onReceive(tick) { _ in if let player, playing { position = player.currentTime; if !player.isPlaying { stop() } } }
-            .onDisappear(perform: stop)
-            if let error { Text(error).font(.meta).foregroundStyle(Palette.secondaryLabel) }
         }
+        .onAppear(perform: load).onChange(of: url, load)
+        // The position follows the player only while it plays.
+        .task(id: playing) {
+            while playing, let player {
+                position = player.currentTime
+                if !player.isPlaying { stop(); return }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        .onDisappear(perform: stop)
+    }
+    /// The position slider and the time.
+    @ViewBuilder private var bar: some View {
+        Slider(value: Binding(get: { position }, set: { position = $0; player?.currentTime = $0 }), in: 0...max(0.1, duration)).accessibilityLabel("Position")
+            .accessibilityValue(clock(position))
+        Text("\(clock(position)) / \(clock(duration))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
+    }
+    private var key: (cap: String, shortcut: KeyboardShortcut)? {
+        if !typing { return ("Space", KeyboardShortcut(.space, modifiers: [])) }
+        return GlobalShortcut.isCommand("p") ? nil : ("⌘P", KeyboardShortcut("p", modifiers: .command))
+    }
+    private func load() {
+        stop(); player = nil; error = nil; unfolded = false
+        guard let url, FileManager.default.fileExists(atPath: url.path) else { missing = true; return }
+        missing = false
+        do { player = try AVAudioPlayer(contentsOf: url) } catch { self.error = error.localizedDescription }
     }
     private func playOrPause() {
-        if playing { player?.pause(); playing = false; return }
-        do {
-            if player == nil, let url { player = try AVAudioPlayer(contentsOf: url); player?.currentTime = position }
-            player?.play(); playing = true; error = nil
-        } catch { self.error = error.localizedDescription }
+        guard let player else { return }
+        unfolded = true
+        if playing { player.pause() } else { player.play() }
+        playing.toggle()
     }
-    private func stop() { player?.stop(); player = nil; playing = false; position = 0 }
+    private func stop() { player?.stop(); player?.currentTime = 0; playing = false; position = 0 }
 }
 
 /// A model's text with its errors marked against the final text (style guide › Error marks).

@@ -426,6 +426,13 @@ and preview it in the text; nothing changes until it is picked. **Paste** is
 always the main button: Return pastes the text as shown, a previewed reading
 included.
 
+**Hearing what was said.** At the end of the status line, before the
+language control, **Play** ⌘P plays the recording as recorded; once
+pressed, the position slider and the time of the [Dictations](#dictations)
+sheet's player join it, so the text can match what was said
+word for word; a previewed reading stays previewed. It stops when the review ends. When the dictation shortcut is
+⌘P the button has no key.
+
 **What each model heard** ⌘E is a disclosure listing every model's
 transcript with its differences from the text marked as in
 [Error marks](style-guide.md#error-marks), with an ⓘ on how to read
@@ -570,7 +577,7 @@ table; a dictation is edited in a sheet.
 - **The sheet** (on the Fennec window): the time, app, language and
   duration, with ‹ › and where it is ("2 of 214") to step through the
   table's dictations in its order and filter without closing (⌘[ and ⌘],
-  off while the text has unsaved changes); one player (**Play** Space, a
+  off while the text has unsaved changes); one player (**Play** Space, or ⌘P while the text is being typed; a
   position slider and the time) that plays the recording as recorded; the
   text, directly editable, with **Start from Fennec's guess** ⌘G; and,
   folded, **What each model heard**, starting with Fennec's guess when the
@@ -2226,6 +2233,7 @@ keys or displays they name.
 - [ ] When the original field is gone, the text is left on the clipboard and the panel says Copied.
 - [ ] Esc at any step pastes nothing and keeps the recording, marked cancelled.
 - [ ] During review the hotkey does nothing; no hotkey press closes the panel or discards the text.
+- [x] In Review, ⌘P plays and pauses the recording while the cursor is in the text, the slider seeks, and Paste, Cancel or hearing it again stops it; in the Dictations sheet ⌘P does the same while the text is being typed.
 - [ ] Offline, or with the key rejected or out of credit, a model on this Mac's text can be reviewed and pasted uncombined.
 - [ ] Live: in TextEdit, Claude, Safari and Notes, Try again with context ⌘T sends the app, window title and text around the cursor within their limits, and its ⓘ shows exactly that text and the route.
 - [ ] A scenario with a synthetic context injected by the test run (`TestMode`) finds `screen_context` in no request except the one Try again with context sends: not the first combine, Don't wait, Try again, Consensus, a model's text reviewed uncombined, or Run the models and review; the gallery draws Review with the button and its ⓘ.

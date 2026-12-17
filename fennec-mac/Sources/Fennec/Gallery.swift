@@ -254,6 +254,11 @@ enum Gallery {
         let dictation = try Dictation(store: Store(root: root), models: Models(root: root, entries: entries, defaults: defaults, prepareAtLaunch: false), defaults: defaults)
         dictation.models.enabled = Set(entries.map(\.id))
         let review = "Can we move the physio appointment to Friday at half past ten?"
+        // Review's take: six seconds of silence, so the player shows.
+        let played = try dictation.store.beginRecording(microphone: microphone, targetName: "Mail", targetBundleID: "com.apple.mail")
+        let audio = try WAVWriter(destination: dictation.store.url(for: played.path), sampleRate: 16_000)
+        try audio.append([Float](repeating: 0, count: 6 * 16_000)); _ = try audio.finish()
+        _ = try finish(dictation.store, played, seconds: 6)
         let heard = ["Can we move the physio appointment to fry up at half past ten", "Can we move the physio appointment to fry up at half past ten?",
                      "Can we move the fizzy oh appointment to fry day at half past ten?", "Can we move the fizzy oh appointment to fry up at half passed ten?"]
         let long = "Hello Dr. Okafor, I’m writing about Thursday’s appointment. My carer can’t drive me that morning, so can we move the physio session to Friday at half past ten? If that doesn’t suit, any afternoon next week works, except Wednesday, when the lift is being serviced. I’d also like to ask about the new splint: it rubs at the wrist after about an hour. Thank you, and sorry for the short notice."
@@ -293,6 +298,7 @@ enum Gallery {
         }
         func reviewing(_ guess: String? = nil, heard: [String], llm: Bool = true, select word: String? = nil, preview: Bool = false, open: Bool = false) {
             reset(.review)
+            dictation.showInGallery(played)
             dictation.results = heard.enumerated().map { Transcript(id: Int64($0), model: examples[$0].id, text: $1, error: nil, latency: examples[$0].latency, cost: 0) }
             let text = guess ?? Words.consensus(heard, ranking: Array(heard.indices))
             dictation.fallback = !llm; dictation.heardOpen = open
