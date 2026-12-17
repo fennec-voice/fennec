@@ -110,7 +110,7 @@ struct PanelView: View {
             }
             // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
             if dictation.phase == .review, !dictation.approving, let recording = dictation.recording {
-                DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true)
+                DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true, folded: true)
             }
             SuggestionEditor(dictation: dictation, fontSize: TextSize.suggestion(textSize), maxLines: selected == nil ? nil : 3)
                 .padding(.vertical, Spacing.m).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))

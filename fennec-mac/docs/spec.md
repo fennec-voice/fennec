@@ -426,9 +426,9 @@ and preview it in the text; nothing changes until it is picked. **Paste** is
 always the main button: Return pastes the text as shown, a previewed reading
 included.
 
-**Hearing what was said.** Over the text, the same player as the
-[Dictations](#dictations) sheet's (**Play** ⌘P, a position slider and the
-time) plays the recording as recorded, so the text can match what was said
+**Hearing what was said.** Over the text, **Play** ⌘P plays the recording
+as recorded; once pressed, the position slider and the time of the
+[Dictations](#dictations) sheet's player join it, so the text can match what was said
 word for word; a previewed reading stays previewed. It stops when the review ends. When the dictation shortcut is
 ⌘P the button has no key.
 

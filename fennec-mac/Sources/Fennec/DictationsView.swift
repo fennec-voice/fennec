@@ -648,10 +648,12 @@ struct DeleteSheet: View {
 }
 
 /// One player for a dictation, as recorded: Play, the position and the time, read from the file. Its key is Space, or ⌘P
-/// while the text is being typed (none when ⌘P is the dictation shortcut).
+/// while the text is being typed (none when ⌘P is the dictation shortcut). Folded, it is Play alone until first pressed.
 struct DictationPlayer: View {
     let url: URL?
     let typing: Bool
+    var folded = false
+    @State private var unfolded = false
     @State private var player: AVAudioPlayer?
     @State private var missing = false
     @State private var position = 0.0
@@ -665,9 +667,7 @@ struct DictationPlayer: View {
                     Button(action: playOrPause) {
                         if let key { KeyLabel(title: playing ? "Pause" : "Play", key: key.cap) } else { Text(playing ? "Pause" : "Play") }
                     }.buttonStyle(FennecButtonStyle()).keyboardShortcut(key?.shortcut)
-                    Slider(value: Binding(get: { position }, set: { position = $0; player?.currentTime = $0 }), in: 0...max(0.1, duration)).accessibilityLabel("Position")
-                        .accessibilityValue(clock(position))
-                    Text("\(clock(position)) / \(clock(duration))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
+                    if !folded || unfolded { bar }
                 }
                 if let error { Text(error).font(.meta).foregroundStyle(Palette.secondaryLabel) }
             }
@@ -683,18 +683,25 @@ struct DictationPlayer: View {
         }
         .onDisappear(perform: stop)
     }
+    /// The position slider and the time.
+    @ViewBuilder private var bar: some View {
+        Slider(value: Binding(get: { position }, set: { position = $0; player?.currentTime = $0 }), in: 0...max(0.1, duration)).accessibilityLabel("Position")
+            .accessibilityValue(clock(position))
+        Text("\(clock(position)) / \(clock(duration))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
+    }
     private var key: (cap: String, shortcut: KeyboardShortcut)? {
         if !typing { return ("Space", KeyboardShortcut(.space, modifiers: [])) }
         return GlobalShortcut.isCommand("p") ? nil : ("⌘P", KeyboardShortcut("p", modifiers: .command))
     }
     private func load() {
-        stop(); player = nil; error = nil
+        stop(); player = nil; error = nil; unfolded = false
         guard let url, FileManager.default.fileExists(atPath: url.path) else { missing = true; return }
         missing = false
         do { player = try AVAudioPlayer(contentsOf: url) } catch { self.error = error.localizedDescription }
     }
     private func playOrPause() {
         guard let player else { return }
+        unfolded = true
         if playing { player.pause() } else { player.play() }
         playing.toggle()
     }
