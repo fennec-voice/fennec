@@ -429,7 +429,7 @@ included.
 **Hearing what was said.** Over the text, the same player as the
 [Dictations](#dictations) sheet's (**Play** ⌘P, a position slider and the
 time) plays the recording as recorded, so the text can match what was said
-word for word. It stops when the review ends. When the dictation shortcut is
+word for word; a previewed reading stays previewed. It stops when the review ends. When the dictation shortcut is
 ⌘P the button has no key.
 
 **What each model heard** ⌘E is a disclosure listing every model's

@@ -109,9 +109,8 @@ struct PanelView: View {
             case .unused, .used: EmptyView()
             }
             // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
-            if dictation.phase == .review, let recording = dictation.recording {
-                DictationPlayer(url: (try? dictation.store.url(for: recording.path)).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil },
-                                typing: true, length: max(recording.duration, dictation.elapsed))
+            if dictation.phase == .review, !dictation.approving, let recording = dictation.recording {
+                DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true)
             }
             SuggestionEditor(dictation: dictation, fontSize: TextSize.suggestion(textSize), maxLines: selected == nil ? nil : 3)
                 .padding(.vertical, Spacing.m).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
@@ -250,7 +249,7 @@ struct PanelView: View {
     }
     /// Try again with context ⌘T, unless ⌘T is the dictation shortcut; its ⓘ shows exactly what is sent and where.
     @ViewBuilder private var tryWithContext: some View {
-        let key = GlobalShortcut.key == "t" && GlobalShortcut.flags == .command ? nil : "⌘T"
+        let key = GlobalShortcut.isCommand("t") ? nil : "⌘T"
         if let context = dictation.context {
             InfoButton(label: "What Try again with context sends") {
                 Text("One more request to \(dictation.contextRoute ?? "the LLM"), with this:")
@@ -321,7 +320,7 @@ private struct HeardAs: NSViewRepresentable {
     }
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         context.coordinator.choose = choose; button.isEnabled = enabled
-        let taken = GlobalShortcut.key == "l" && GlobalShortcut.flags == .command, shown = choices + [language, "\(taken)"]
+        let taken = GlobalShortcut.isCommand("l"), shown = choices + [language, "\(taken)"]
         // Rebuilt only when what it offers changes, so an open menu stays open while the review changes.
         guard shown != context.coordinator.shown else { return }
         context.coordinator.shown = shown

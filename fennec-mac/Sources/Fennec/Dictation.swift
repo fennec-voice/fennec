@@ -127,8 +127,11 @@ final class Dictation: ObservableObject {
     private var modelObserver: AnyCancellable?
     private var packageObserver: AnyCancellable?
     private let recorder: any AudioCapture
-    /// The take being dictated or reviewed; the gallery sets one so Review's player shows.
-    var recording: Recording?
+    private(set) var recording: Recording?
+    #if DEBUG
+    /// The gallery's take, so Review's player shows.
+    func showInGallery(_ take: Recording) { recording = take }
+    #endif
     private var target = PasteTarget(app: nil, element: nil, screenFrame: nil)
     private var consolidationID: Int64?
     private var captureToken = UUID()
