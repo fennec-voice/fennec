@@ -90,7 +90,12 @@ struct PanelView: View {
                     .font(.status).accessibilityAddTraits(.isHeader)
                 if let selected { InfoButton(reason(selected), label: "Why this word is marked") }
                 else if open > 0 { InfoButton(legend, label: "What the marks mean") }
-                if dictation.languageChoices.count > 1 { Spacer(); HeardAs(language: dictation.recording?.language ?? Language.english, choices: dictation.languageChoices, enabled: dictation.phase == .review && dictation.contextRetry != .running,
+                Spacer(minLength: Spacing.l)
+                // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
+                if dictation.phase == .review, !dictation.approving, let recording = dictation.recording {
+                    DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true, folded: true)
+                }
+                if dictation.languageChoices.count > 1 { HeardAs(language: dictation.recording?.language ?? Language.english, choices: dictation.languageChoices, enabled: dictation.phase == .review && dictation.contextRetry != .running,
                                                                     choose: dictation.hearAgain).fixedSize() }
             }
             if let reason = dictation.notHeardAgain { StatusLine(kind: .warning, text: "Couldn’t hear it again: \(reason)") }
@@ -107,10 +112,6 @@ struct PanelView: View {
             case .running: StatusLine(kind: .running, text: "Combining with context…")
             case .failed(let reason): StatusLine(kind: .warning, text: "Context didn’t help: \(reason)")
             case .unused, .used: EmptyView()
-            }
-            // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
-            if dictation.phase == .review, !dictation.approving, let recording = dictation.recording {
-                DictationPlayer(url: try? dictation.store.url(for: recording.path), typing: true, folded: true)
             }
             SuggestionEditor(dictation: dictation, fontSize: TextSize.suggestion(textSize), maxLines: selected == nil ? nil : 3)
                 .padding(.vertical, Spacing.m).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))

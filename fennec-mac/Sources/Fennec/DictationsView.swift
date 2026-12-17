@@ -648,7 +648,8 @@ struct DeleteSheet: View {
 }
 
 /// One player for a dictation, as recorded: Play, the position and the time, read from the file. Its key is Space, or ⌘P
-/// while the text is being typed (none when ⌘P is the dictation shortcut). Folded, it is Play alone until first pressed.
+/// while the text is being typed (none when ⌘P is the dictation shortcut). Folded, it is Play alone until first pressed,
+/// and nothing without audio.
 struct DictationPlayer: View {
     let url: URL?
     let typing: Bool
@@ -662,7 +663,7 @@ struct DictationPlayer: View {
     private var duration: Double { player?.duration ?? 0 }
     var body: some View {
         Group {
-            if missing { Text("No audio was captured before this take ended.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel) } else {
+            if missing, folded { EmptyView() } else if missing { Text("No audio was captured before this take ended.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel) } else {
                 HStack(spacing: Spacing.m) {
                     Button(action: playOrPause) {
                         if let key { KeyLabel(title: playing ? "Pause" : "Play", key: key.cap) } else { Text(playing ? "Pause" : "Play") }
