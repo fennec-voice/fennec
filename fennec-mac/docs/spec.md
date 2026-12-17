@@ -2233,7 +2233,7 @@ keys or displays they name.
 - [ ] When the original field is gone, the text is left on the clipboard and the panel says Copied.
 - [ ] Esc at any step pastes nothing and keeps the recording, marked cancelled.
 - [ ] During review the hotkey does nothing; no hotkey press closes the panel or discards the text.
-- [ ] In Review, ⌘P plays and pauses the recording while the cursor is in the text, the slider seeks, and Paste, Cancel or hearing it again stops it; in the Dictations sheet ⌘P does the same while the text is being typed.
+- [x] In Review, ⌘P plays and pauses the recording while the cursor is in the text, the slider seeks, and Paste, Cancel or hearing it again stops it; in the Dictations sheet ⌘P does the same while the text is being typed.
 - [ ] Offline, or with the key rejected or out of credit, a model on this Mac's text can be reviewed and pasted uncombined.
 - [ ] Live: in TextEdit, Claude, Safari and Notes, Try again with context ⌘T sends the app, window title and text around the cursor within their limits, and its ⓘ shows exactly that text and the route.
 - [ ] A scenario with a synthetic context injected by the test run (`TestMode`) finds `screen_context` in no request except the one Try again with context sends: not the first combine, Don't wait, Try again, Consensus, a model's text reviewed uncombined, or Run the models and review; the gallery draws Review with the button and its ⓘ.
