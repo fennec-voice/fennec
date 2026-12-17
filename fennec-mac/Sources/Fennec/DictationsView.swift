@@ -647,7 +647,8 @@ struct DeleteSheet: View {
     }
 }
 
-/// One player for a dictation, as recorded: Play (Space), the position and the time.
+/// One player for a dictation, as recorded: Play, the position and the time. Its key is Space, or ⌘P while the text is
+/// being typed (nil when ⌘P is the dictation shortcut).
 struct DictationPlayer: View {
     let url: URL?
     let typing: Bool
@@ -662,8 +663,9 @@ struct DictationPlayer: View {
     var body: some View {
         if url == nil { Text("No audio was captured before this take ended.").font(.system(size: 13)).foregroundStyle(Palette.secondaryLabel) } else {
             HStack(spacing: Spacing.m) {
-                Button(action: playOrPause) { KeyLabel(title: playing ? "Pause" : "Play", key: "Space") }.buttonStyle(FennecButtonStyle())
-                    .keyboardShortcut(typing ? nil : KeyboardShortcut(.space, modifiers: []))
+                if let shortcut {
+                    Button(action: playOrPause) { KeyLabel(title: playing ? "Pause" : "Play", key: typing ? "⌘P" : "Space") }.buttonStyle(FennecButtonStyle()).keyboardShortcut(shortcut)
+                } else { Button(playing ? "Pause" : "Play", action: playOrPause).buttonStyle(FennecButtonStyle()) }
                 Slider(value: Binding(get: { position }, set: { position = $0; player?.currentTime = $0 }), in: 0...max(0.1, duration)).accessibilityLabel("Position")
                     .accessibilityValue(clock(position))
                 Text("\(clock(position)) / \(clock(duration))").font(.system(size: 13)).monospacedDigit().foregroundStyle(Palette.secondaryLabel)
@@ -672,6 +674,10 @@ struct DictationPlayer: View {
             .onDisappear(perform: stop)
             if let error { Text(error).font(.meta).foregroundStyle(Palette.secondaryLabel) }
         }
+    }
+    private var shortcut: KeyboardShortcut? {
+        if !typing { return KeyboardShortcut(.space, modifiers: []) }
+        return GlobalShortcut.key == "p" && GlobalShortcut.flags == .command ? nil : KeyboardShortcut("p", modifiers: .command)
     }
     private func playOrPause() {
         if playing { player?.pause(); playing = false; return }

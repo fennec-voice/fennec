@@ -108,6 +108,11 @@ struct PanelView: View {
             case .failed(let reason): StatusLine(kind: .warning, text: "Context didn’t help: \(reason)")
             case .unused, .used: EmptyView()
             }
+            // What was said, as recorded, so the text can match it word for word; gone (and stopped) once the review is.
+            if dictation.phase == .review, let recording = dictation.recording {
+                DictationPlayer(url: (try? dictation.store.url(for: recording.path)).flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil },
+                                typing: true, length: max(recording.duration, dictation.elapsed))
+            }
             SuggestionEditor(dictation: dictation, fontSize: TextSize.suggestion(textSize), maxLines: selected == nil ? nil : 3)
                 .padding(.vertical, Spacing.m).background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: Radius.textField))
             if let selected { readings(selected) } else { heard }
