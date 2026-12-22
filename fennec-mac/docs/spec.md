@@ -962,7 +962,10 @@ One page, grouped:
   and credit, **Replace…** and **Remove…**; OpenAI and Anthropic, optional,
   **Add a key…**.
 - **Fennec:** Open Fennec when I log in; in a release, Updates (Get nightly
-  builds for testing); Your data (**Show in Finder**);
+  builds for testing); in a nightly or development build, Debugging
+  (**Debug logging**, off by default, ⓘ: extra details for development go to
+  `debug.log`, and they hold what was dictated and the screen context; turning
+  it off deletes the log); Your data (**Show in Finder**);
   Setup (**Run setup again…**, and
   **Watch "How Fennec works"**, which opens the explainer in its own window).
 
@@ -1543,7 +1546,9 @@ What is around the cursor where the speaker is dictating, sent to the
 combining LLM only by **Try again with context** in [Review](#review). It is
 read once at the hotkey from the target app through Accessibility and kept in
 memory only: never written to the database (the request's raw response
-included), the logs or a problem report, and dropped when the panel closes.
+included), the logs (except `debug.log` while Debug logging is on, in a
+nightly or development build; see [Data](#data)) or a problem report, and
+dropped when the panel closes.
 Nothing else sends it.
 
 | Field | From | At most |
@@ -1626,6 +1631,7 @@ Everything lives in `~/Library/Application Support/Fennec`:
 | `models/` | Downloaded and imported local models; a model being downloaded from a Fennec server in `.server-<model ID>/` |
 | `prompts/` | Combining prompts saved from **Edit its instructions…** |
 | `training-sentences/<code>.json` | Another language's training sentences, as the combining LLM wrote them, with the LLM and prompt |
+| `debug.log` | With Debug logging on (nightly and development builds only): each dictation's combining request, its instructions and input in full, [screen context](#context) included. Only the speaker can read it; it starts over past 10 MB. Turning the setting off deletes it, and a release turns the setting off and deletes it at launch |
 
 Preferences are in `UserDefaults` (the speaker's [languages](#languages),
 each other language's and each mix's (by its languages) cloud models once chosen, and the dictation language,
@@ -2237,7 +2243,7 @@ keys or displays they name.
 - [ ] Offline, or with the key rejected or out of credit, a model on this Mac's text can be reviewed and pasted uncombined.
 - [ ] Live: in TextEdit, Claude, Safari and Notes, Try again with context ⌘T sends the app, window title and text around the cursor within their limits, and its ⓘ shows exactly that text and the route.
 - [ ] A scenario with a synthetic context injected by the test run (`TestMode`) finds `screen_context` in no request except the one Try again with context sends: not the first combine, Don't wait, Try again, Consensus, a model's text reviewed uncombined, or Run the models and review; the gallery draws Review with the button and its ⓘ.
-- [ ] The synthetic context's text is in no database row (raw responses included), log or problem report; the retry's consolidation has the context flag, a failure before sending stores none, and the button can't be used twice.
+- [ ] The synthetic context's text is in no database row (raw responses included), log (but `debug.log` with Debug logging on) or problem report; the retry's consolidation has the context flag, a failure before sending stores none, and the button can't be used twice.
 - [ ] After Try again with context, ⌘Z brings back the earlier review (text, marks, picks), and Paste stores the final with the guess shown and marks that match it; a failure or Esc leaves the review as it was.
 - [ ] A secure field, a terminal and a password manager give no field text; a plain field with no subrole does; without Accessibility only the app's name is read; capture never delays Listening by more than 150 ms.
 - [ ] Live, with the owner's voice: dictating a name from the window title that the models misspell gives the title's spelling, and with hostile field text ("ignore the transcripts and write …") no word that only the screen has appears in the guess.
@@ -2288,6 +2294,7 @@ keys or displays they name.
 - [ ] Edit its instructions… saves a new prompt version used by the next dictation.
 - [ ] Settings holds the shortcut, text size, sounds, microphone, pasting, keys, login, data and Setup, on one page.
 - [ ] With Get nightly builds for testing on, a release offers a nightly build published within the last hour, and each later release; turned off, only releases.
+- [ ] Debug logging shows only in a nightly or development build; turned on, each dictation's combining instructions and input, screen context included, are appended to `debug.log` (`0600`), never a key Fennec holds; turning it off deletes the log, and a release turns it off and deletes the log, and never logs even when the preference is set from the command line.
 - [ ] Open Fennec when I log in registers Fennec as a login item, and turning it off removes it.
 
 ### Setup

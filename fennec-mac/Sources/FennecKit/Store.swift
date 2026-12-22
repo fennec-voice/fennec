@@ -426,6 +426,22 @@ public final class Store {
     }
     func now() -> String { ISO8601DateFormatter().string(from: Date()) }
 
+    /// Settings › Fennec › Debug logging (nightly and development builds).
+    private var debugLogURL: URL { root.appendingPathComponent("debug.log") }
+    /// `entry` goes at the end of `debug.log`, which starts over past 10 MB. Only the speaker can read it, and a link
+    /// in its place is never followed.
+    public func debugLog(_ entry: String) {
+        let fd = open(debugLogURL.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, fchmod(fd, 0o600) == 0 else { return }
+        if info.st_size > 10_000_000 { ftruncate(fd, 0) }
+        _ = Data("\(now()) \(entry)\n\n".utf8).withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+    }
+    /// Turning Debug logging off and a release's launch remove `debug.log`.
+    public func deleteDebugLog() { try? FileManager.default.removeItem(at: debugLogURL) }
+
     // Paths are relative to Application Support, including after backup/restore.
     public func url(for path: String) throws -> URL {
         let url = root.appendingPathComponent(path).standardizedFileURL

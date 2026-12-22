@@ -30,7 +30,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
 
 - `Sources/FennecKit/`: the library the tests exercise.
   - `Store.swift`: opening SQLite, the schema and its migrations, the query
-    helpers and crash recovery. Its extensions: `Store+Recordings.swift`,
+    helpers, crash recovery and the nightly and development builds'
+    `debug.log`. Its extensions: `Store+Recordings.swift`,
     recordings (with their use, To check flag and language), another
     language's training sentences (`training-sentences/`), transcripts,
     finals (Dictations' Save among them) and older corrections; `Store+Scoring.swift`, results, scores, words you had

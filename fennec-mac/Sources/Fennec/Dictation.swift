@@ -847,8 +847,19 @@ final class Dictation: ObservableObject {
     private func combine(method: String, version: String, input: String) async throws -> Inference {
         try await send(method: method, instructions: Prompts.load(version, root: store.root), input: input, directKey: Keys.get(method))
     }
+    /// Settings › Fennec › Debug logging is offered in a nightly build and a development build (no release.sh stamp), never a release.
+    static let offersDebugLogging: Bool = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return info["SUPublicEDKey"] == nil || (info["CFBundleShortVersionString"] as? String)?.contains("-nightly.") == true
+    }()
+    /// Debug logging is on and offered in this build, so a preference from the command line can't turn it on in a release.
+    static func debugLogging(_ defaults: UserDefaults) -> Bool { offersDebugLogging && defaults.bool(forKey: DefaultsKey.debugLogging) }
     /// One combining request: with the maker's `directKey`, otherwise through OpenRouter, within the app's one limit.
     private func send(method: String, instructions: String, input: String, directKey: String?, withContext: Bool = false) async throws -> Inference {
+        // Screen context included: Debug logging is the one place it is written (spec › Context).
+        if Self.debugLogging(defaults) {
+            store.debugLog("Combining request to \(method)\(withContext ? " with screen context" : "")\n--- Instructions\n\(instructions)\n--- Input\n\(input)")
+        }
         if let combiningOverride { combineRoute = nil; return try await combiningOverride(method, instructions, input) }
         combineRoute = Combiner.route(method: method, directKey: directKey)
         let key = try Keys.get("openrouter")
