@@ -55,8 +55,6 @@ struct LibraryView: View {
         guard info["SUPublicEDKey"] != nil, let version = info["CFBundleShortVersionString"] as? String else { return "Development build" }
         return "Fennec \(version)"
     }
-    /// Settings › Fennec › Debug logging is offered in a nightly build and a development build, never a release.
-    static var debugLogging: Bool { build == "Development build" || build.contains("-nightly.") }
     private func sidebarItem(_ item: Section, key: Int) -> some View {
         let on = section == item, count = item == .dictations ? dictation.history.count { $0.toCheck != nil } : 0
         return Button { section = item } label: {

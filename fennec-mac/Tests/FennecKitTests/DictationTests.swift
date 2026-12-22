@@ -476,7 +476,7 @@ import Testing
     // Only the first request's raw response, which carried no context, has it.
     #expect(sql(f.root, "SELECT COUNT(*) FROM consolidations WHERE with_context = 1 AND (raw_response LIKE '%\(secret)%' OR text LIKE '%\(secret)%')") == ["0"])
     // Debug logging is the one place the context is written.
-    let log = try String(contentsOf: f.app.store.debugLogURL, encoding: .utf8)
+    let log = try String(contentsOf: f.root.appendingPathComponent("debug.log"), encoding: .utf8)
     #expect(log.contains("with screen context") && log.contains(secret))
 }
 
@@ -596,6 +596,14 @@ import Testing
     try await wait { f.app.phase == .review }
     let text = try String(contentsOf: log, encoding: .utf8)
     #expect(text.contains("--- Instructions\n\(try Prompts.load(Prompts.combiningVersion(defaults: f.defaults), root: f.root))"))
-    #expect(text.contains("--- Input\n{"))
+    #expect(text.contains("--- Input\n{") && text.contains("Send the red report tomorrow."))
+    #expect((try FileManager.default.attributesOfItem(atPath: log.path)[.posixPermissions] as? Int) == 0o600)
     f.app.cancel()
+    // A second entry is appended; Delete… removes the log with the dictations.
+    f.app.store.debugLog("Second entry")
+    #expect(try String(contentsOf: log, encoding: .utf8).hasPrefix(text))
+    try f.app.store.deleteConfirmed([take.id])
+    #expect(!FileManager.default.fileExists(atPath: log.path))
+    // With no log, deleting it is no error.
+    try f.app.store.deleteDebugLog()
 }

@@ -71,6 +71,8 @@ extension Store {
             try recoverDeletions()
             throw error
         }
+        // The log may hold what the deleted dictations said.
+        try deleteDebugLog()
     }
     private struct Deletion: Codable { let ids: [String]; let paths: [String] }
     func recoverDeletions() throws {
