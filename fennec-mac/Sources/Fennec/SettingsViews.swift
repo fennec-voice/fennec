@@ -158,8 +158,7 @@ struct SettingsView: View {
                         LabeledContent("Debugging") {
                             HStack(spacing: 6) {
                                 Toggle("Debug logging", isOn: Binding(get: { debugLogging }, set: {
-                                    debugLogging = $0
-                                    if !$0 { do { try dictation.store.deleteDebugLog() } catch { self.error = error.localizedDescription } }
+                                    debugLogging = $0; if !$0 { dictation.store.deleteDebugLog() }
                                 })).toggleStyle(.checkbox)
                                 InfoButton("Writes extra details for Fennec’s development to debug.log in your data folder, such as the full prompt sent to the combining LLM. It holds what you dictated and the screen text Try again with context sends, so share it with care. Turning it off deletes the log.")
                             }

@@ -152,10 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         self.train = train
-        // Only a nightly or development build logs for debugging; a release turns it off. With it off the log is deleted,
-        // again at each launch if turning it off couldn't.
-        if !Dictation.offersDebugLogging { UserDefaults.standard.removeObject(forKey: DefaultsKey.debugLogging) }
-        if !Dictation.debugLogging(UserDefaults.standard) { try? dictation.store.deleteDebugLog() }
+        // Only a nightly or development build logs for debugging; a release turns it off and deletes the log.
+        if !Dictation.offersDebugLogging { UserDefaults.standard.removeObject(forKey: DefaultsKey.debugLogging); dictation.store.deleteDebugLog() }
         if !testRun {
             if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
                 updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)

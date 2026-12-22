@@ -599,11 +599,9 @@ import Testing
     #expect(text.contains("--- Input\n{") && text.contains("Send the red report tomorrow."))
     #expect((try FileManager.default.attributesOfItem(atPath: log.path)[.posixPermissions] as? Int) == 0o600)
     f.app.cancel()
-    // A second entry is appended; Delete… removes the log with the dictations.
+    // A second entry is appended; turning logging off deletes the log.
     f.app.store.debugLog("Second entry")
     #expect(try String(contentsOf: log, encoding: .utf8).hasPrefix(text))
-    try f.app.store.deleteConfirmed([take.id])
+    f.app.store.deleteDebugLog()
     #expect(!FileManager.default.fileExists(atPath: log.path))
-    // With no log, deleting it is no error.
-    try f.app.store.deleteDebugLog()
 }

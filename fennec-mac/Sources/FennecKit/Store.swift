@@ -439,10 +439,8 @@ public final class Store {
         if info.st_size > 10_000_000 { ftruncate(fd, 0) }
         _ = Data("\(now()) \(entry)\n\n".utf8).withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
     }
-    /// Turning Debug logging off, a release's launch and Delete… remove `debug.log`; only a missing file is no error.
-    public func deleteDebugLog() throws {
-        do { try FileManager.default.removeItem(at: debugLogURL) } catch CocoaError.fileNoSuchFile {}
-    }
+    /// Turning Debug logging off and a release's launch remove `debug.log`.
+    public func deleteDebugLog() { try? FileManager.default.removeItem(at: debugLogURL) }
 
     // Paths are relative to Application Support, including after backup/restore.
     public func url(for path: String) throws -> URL {

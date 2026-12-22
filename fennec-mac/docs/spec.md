@@ -597,8 +597,8 @@ table; a dictation is edited in a sheet.
 - **Delete…** ⌘⌫ (or the row's menu) asks "Delete this dictation?" (or "Delete 3 dictations?"):
   "This can't be undone. Folders you already exported are not touched."
   **Cancel** ↩ is the default and **Delete** ⌘D is destructive. It removes the
-  audio files and every row about them, and `debug.log` if there is one;
-  devices and exported folders are kept.
+  audio files and every row about them; devices and exported folders are
+  kept.
 - **Empty:** Ruby and "Nothing dictated yet" with no dictation at all;
   otherwise "No dictation contains “…”." for a search with no match,
   "Nothing left to check." in To check and "No dictations here." in Left
@@ -1631,7 +1631,7 @@ Everything lives in `~/Library/Application Support/Fennec`:
 | `models/` | Downloaded and imported local models; a model being downloaded from a Fennec server in `.server-<model ID>/` |
 | `prompts/` | Combining prompts saved from **Edit its instructions…** |
 | `training-sentences/<code>.json` | Another language's training sentences, as the combining LLM wrote them, with the LLM and prompt |
-| `debug.log` | With Debug logging on (nightly and development builds only): each dictation's combining request, its instructions and input in full, [screen context](#context) included. Only the speaker can read it; it starts over past 10 MB. Turning the setting off deletes it (and each launch with it off, if that failed), a release turns the setting off at launch, and **Delete…** in Dictations deletes it too |
+| `debug.log` | With Debug logging on (nightly and development builds only): each dictation's combining request, its instructions and input in full, [screen context](#context) included. Only the speaker can read it; it starts over past 10 MB. Turning the setting off deletes it, and a release turns the setting off and deletes it at launch |
 
 Preferences are in `UserDefaults` (the speaker's [languages](#languages),
 each other language's and each mix's (by its languages) cloud models once chosen, and the dictation language,
@@ -2294,7 +2294,7 @@ keys or displays they name.
 - [ ] Edit its instructions… saves a new prompt version used by the next dictation.
 - [ ] Settings holds the shortcut, text size, sounds, microphone, pasting, keys, login, data and Setup, on one page.
 - [ ] With Get nightly builds for testing on, a release offers a nightly build published within the last hour, and each later release; turned off, only releases.
-- [ ] Debug logging shows only in a nightly or development build; turned on, each dictation's combining instructions and input, screen context included, are appended to `debug.log` (`0600`), never a key Fennec holds; turning it off or Delete… deletes the log, and a release turns it off, even when the preference is set from the command line.
+- [ ] Debug logging shows only in a nightly or development build; turned on, each dictation's combining instructions and input, screen context included, are appended to `debug.log` (`0600`), never a key Fennec holds; turning it off deletes the log, and a release turns it off and deletes the log, and never logs even when the preference is set from the command line.
 - [ ] Open Fennec when I log in registers Fennec as a login item, and turning it off removes it.
 
 ### Setup
