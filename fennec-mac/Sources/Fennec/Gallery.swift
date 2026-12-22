@@ -274,7 +274,8 @@ enum Gallery {
         /// A dictation into Mail, so Try again with context shows.
         func withContext(_ retry: Dictation.ContextRetry) {
             reviewing(review, heard: heard)
-            dictation.context = ScreenContext(app: "Mail", window: "Re: Thursday’s appointment", beforeCursor: "Hello Dr. Okafor,\n\n")
+            dictation.context = ScreenContext(app: "Mail", window: "Re: Thursday’s appointment", beforeCursor: "Hello Dr. Okafor,\n\n",
+                                             windowText: "Inbox\nDr. Okafor\nThursday’s appointment\nCould we move it to 3 pm? The clinic is closed in the morning.")
             dictation.asked = ("openai", false, Prompts.defaultCombiningVersion, dictation.results, Language.english); dictation.contextRetry = retry
         }
         /// The speaker has added Bulgarian, so the language control shows.

@@ -74,7 +74,8 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     a model's held-out dictations without a server; change it only together
     with the trainer.
   - `ScreenContext.swift`: the context around the cursor that Try again
-    with context sends: its fields, limits and the fixed instructions.
+    with context sends: its fields (the window's text among them), limits,
+    the window text nearest the field, and the fixed instructions.
   - `Scoring.swift`, `Combiner.swift`: strict and normalized WER, word
     alignment and word-level consensus (`Words`), `TestResults` (each
     model's results on a take), `VoiceRanking` (Setup's and Tune's live
@@ -150,8 +151,9 @@ it: version, update feed, DMG and appcast ([Releasing](docs/releasing.md)).
     finished tune, row details and the combining prompt editor.
   - `SettingsViews.swift`: Settings' one page, key fields and the shortcut
     recorder.
-  - `SystemIntegration.swift`: the global shortcut, paste, and the
-    Accessibility and microphone permissions.
+  - `SystemIntegration.swift`: the global shortcut, paste, reading the
+    context (the window's text off the main thread), and the Accessibility
+    and microphone permissions.
   - `RubyPortrait.swift`: Ruby, the vector parts in `Resources/Ruby/` drawn
     as native paths and animated.
   - `Prompts.swift`: the bundled and saved combining prompts.

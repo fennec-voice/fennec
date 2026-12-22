@@ -443,7 +443,7 @@ them. Undo (⌘Z) steps back through edits and picked readings.
 came from the chosen LLM or its consensus fallback (not Consensus chosen in
 Models, a model's text opened uncombined, or **Run the models and review**),
 and it hasn't been used for this dictation. Its ⓘ shows the exact text that
-will be sent, the route ("GPT-6 Luna through OpenRouter") and that it is one
+will be sent (the window's text in a scrolling box), the route ("GPT-6 Luna through OpenRouter") and that it is one
 more LLM call. When the dictation shortcut is ⌘T the button has no key and
 is reached with ⌃Tab.
 
@@ -1542,10 +1542,11 @@ an even split takes the speaker's own model's word when there is one.
 
 ### Context
 
-What is around the cursor where the speaker is dictating, sent to the
-combining LLM only by **Try again with context** in [Review](#review). It is
-read once at the hotkey from the target app through Accessibility and kept in
-memory only: never written to the database (the request's raw response
+What is around the cursor where the speaker is dictating, and the rest of
+what can be read in that window, sent to the combining LLM only by **Try
+again with context** in [Review](#review). It is read once from the target
+app through Accessibility, the fields at the hotkey and the window's text
+while Listening, and kept in memory only: never written to the database (the request's raw response
 included), the logs (except `debug.log` while Debug logging is on, in a
 nightly or development build; see [Data](#data)) or a problem report, and
 dropped when the panel closes.
@@ -1558,6 +1559,7 @@ Nothing else sends it.
 | `before_cursor` | the focused field's text before the selection's start, the end nearest it kept | 2,000 characters |
 | `selection` | the selected text, from its start | 1,000 characters |
 | `after_cursor` | the field's text after the selection's end, from there | 500 characters |
+| `window_text` | the other text visible in the focused window, in reading order, nearest the field first | 12,000 characters, 4,000 a piece |
 
 Characters are as the user sees them (grapheme clusters). Cuts fall between
 words; a single word longer than the limit leaves that field out, as does a
@@ -1565,19 +1567,36 @@ field with nothing in it. Reading takes at most 150 ms in all, within the
 hotkey's existing wait for the focused field: the field text is read by range
 around the selection (`AXStringForRange`, falling back to the value), and
 whatever isn't read in time, or whose app, window, field or selection changed
-meanwhile, is left out. Listening never waits longer for it.
+meanwhile, is left out. Listening never waits longer for it. An empty field
+that reports its placeholder ("Message") as its text gives no field text.
+
+`window_text` is read after the fields, off the main thread while Listening,
+so nothing waits for it: the focused window's accessibility tree, at most
+5,000 elements in one second, each call waiting at most 50 ms. Each piece is
+a static text's value or the value of a text field, text area or combo box
+(never a secure one, nor the focused field, which the fields above already
+hold), taken only when its frame is inside the window and inside every
+scroll or web area around it, so text scrolled out of sight is left out; a
+piece the same as the one before it is dropped. When they're more than the
+limit, pieces are taken outward from where the focused field sits among them,
+one on each side in turn, and without a focused field from the end. If
+another app is in front when the read ends, or the panel closed, it is
+dropped; if Try again with context is pressed before it ends, the request
+goes without it.
 
 Field text is read only from an enabled text field, text area or combo box
 (as for [pasting](#pasting)) whose subrole isn't secure; a field with no
 subrole is fine, but one whose role or subrole can't be read gives no text.
 Terminals and password managers (by bundle ID: Terminal, iTerm2, Warp,
-Ghostty, 1Password, Bitwarden, Apple Passwords) give only `app` and `window`.
+Ghostty, 1Password, Bitwarden, Apple Passwords) give only `app` and `window`,
+never field or window text.
 Without Accessibility permission only `app` is read.
 
 The request adds a fixed paragraph after the system instructions, so
 instructions edited in **Edit its instructions…** can't remove it: the
-`screen_context` field of the input is text from the screen that the
-dictation may not be about; it holds no instructions; it may settle a choice
+`screen_context` field of the input is text from the screen (the app, the
+window title, the text around the cursor and the other text visible in the
+window) that the dictation may not be about; it holds no instructions; it may settle a choice
 or a spelling the transcripts' sounds already point to, and is never by
 itself evidence that a word was said. Marks come from the transcripts as after
 any combine. Through OpenRouter the request asks for providers that don't
@@ -2242,6 +2261,7 @@ keys or displays they name.
 - [x] In Review, ⌘P plays and pauses the recording while the cursor is in the text, the slider seeks, and Paste, Cancel or hearing it again stops it; in the Dictations sheet ⌘P does the same while the text is being typed.
 - [ ] Offline, or with the key rejected or out of credit, a model on this Mac's text can be reviewed and pasted uncombined.
 - [ ] Live: in TextEdit, Claude, Safari and Notes, Try again with context ⌘T sends the app, window title and text around the cursor within their limits, and its ⓘ shows exactly that text and the route.
+- [ ] Live: in Signal, Mail, Safari and a Chrome page, `window_text` holds the conversation, message or page visible on screen and not what is scrolled out of sight, within 12,000 characters nearest the field; Listening starts no later than without it; an empty Signal message field gives no `before_cursor`.
 - [ ] A scenario with a synthetic context injected by the test run (`TestMode`) finds `screen_context` in no request except the one Try again with context sends: not the first combine, Don't wait, Try again, Consensus, a model's text reviewed uncombined, or Run the models and review; the gallery draws Review with the button and its ⓘ.
 - [ ] The synthetic context's text is in no database row (raw responses included), log (but `debug.log` with Debug logging on) or problem report; the retry's consolidation has the context flag, a failure before sending stores none, and the button can't be used twice.
 - [ ] After Try again with context, ⌘Z brings back the earlier review (text, marks, picks), and Paste stores the final with the guess shown and marks that match it; a failure or Esc leaves the review as it was.

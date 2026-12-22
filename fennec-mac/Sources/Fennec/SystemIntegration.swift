@@ -176,7 +176,60 @@ struct PasteTarget {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
               same(element, kAXSelectedTextRangeAttribute, selectedRange), same(application, kAXFocusedUIElementAttribute, element),
               same(application, kAXFocusedWindowAttribute, window) else { return ScreenContext(app: name, window: title) }
+        // An empty field that reports its placeholder ("Message") as its text has none.
+        if let placeholder = attribute(element, "AXPlaceholderValue") as? String, [before, selection, after].compactMap(\.self).joined() == placeholder {
+            return ScreenContext(app: name, window: title)
+        }
         return ScreenContext(app: name, window: title, beforeCursor: before, selection: selection, afterCursor: after)
+    }
+    /// The text visible in the focused window (spec › Combining › Context), read off the main thread while Listening, so
+    /// it never waits for it: nil without Accessibility, outside terminals and password managers, or once another app is
+    /// in front.
+    func readWindowText() async -> String? {
+        guard AXIsProcessTrusted(), let app, let window, !ScreenContext.appsWithoutFieldText.contains(bundleID) else { return nil }
+        nonisolated(unsafe) let root = window, focused = element
+        let read = await Task.detached { Self.visibleText(in: root, focused: focused) }.value
+        guard !Task.isCancelled, NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return nil }
+        return ScreenContext.nearest(read.pieces, focus: read.focus)
+    }
+    /// The window's text in reading order: static text and the value of every text field, area or combo box whose frame is
+    /// on screen (inside the window and any scroll or web area around it), never a secure field's; and where the focused
+    /// field, read on its own, sits among them. At most 5,000 elements in one second, each call waiting at most 50 ms.
+    nonisolated private static func visibleText(in window: AXUIElement, focused: AXUIElement?) -> (pieces: [String], focus: Int?) {
+        let deadline = Date().addingTimeInterval(1)
+        let names = [kAXRoleAttribute, kAXSubroleAttribute, kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute] as CFArray
+        let texts: Set<String> = [kAXStaticTextRole, kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole], clips: Set<String> = [kAXScrollAreaRole, "AXWebArea"]
+        var pieces: [String] = [], focus: Int?, visited = 0
+        func walk(_ item: AXUIElement, clip: CGRect?, depth: Int) {
+            guard Date() < deadline, visited < 5_000, depth < 60 else { return }
+            visited += 1
+            if let focused, CFEqual(item, focused) { focus = pieces.count; return }
+            AXUIElementSetMessagingTimeout(item, 0.05)
+            var result: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(item, names, [], &result) == .success, let values = result as? [CFTypeRef], values.count == 6 else { return }
+            // An attribute the element doesn't have comes back as an error value.
+            func value(_ i: Int) -> CFTypeRef? {
+                let v = values[i]
+                return CFGetTypeID(v) == AXValueGetTypeID() && AXValueGetType(v as! AXValue) == .axError ? nil : v
+            }
+            let role = value(0) as? String ?? ""
+            guard value(1) as? String != kAXSecureTextFieldSubrole else { return }
+            var clip = clip
+            if let position = value(3), let size = value(4), CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() {
+                var origin = CGPoint.zero, extent = CGSize.zero
+                AXValueGetValue(position as! AXValue, .cgPoint, &origin); AXValueGetValue(size as! AXValue, .cgSize, &extent)
+                let frame = CGRect(origin: origin, size: extent)
+                if let clip, frame.width > 0, frame.height > 0, !frame.intersects(clip) { return }
+                if clip == nil || clips.contains(role) { clip = clip.map { $0.intersection(frame) } ?? frame }
+            }
+            if texts.contains(role), let text = (value(2) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text != pieces.last {
+                pieces.append(text)
+                if role != kAXStaticTextRole { return }
+            }
+            for child in value(5) as? [AXUIElement] ?? [] { walk(child, clip: clip, depth: depth + 1) }
+        }
+        walk(window, clip: nil, depth: 0)
+        return (pieces, focus)
     }
     /// A secure field (a password), or one whose subrole can't be read; a field with no subrole is fine.
     private static func isSecure(_ element: AXUIElement) -> Bool {
