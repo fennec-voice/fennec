@@ -152,6 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
         self.train = train
+        // Only a nightly or development build logs for debugging; a release turns it off and deletes the log.
+        if !LibraryView.debugLogging { UserDefaults.standard.removeObject(forKey: DefaultsKey.debugLogging); try? FileManager.default.removeItem(at: dictation.store.debugLogURL) }
         if !testRun {
             if Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil {
                 updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
@@ -596,6 +598,8 @@ enum DefaultsKey {
     static let serverURL = "serverURL", serverSession = "serverSession", serverClient = "serverClient", serverLanguage = "serverLanguage"
     /// Settings › Fennec › Updates: the feed's nightly items are offered too.
     static let nightlyUpdates = "nightlyUpdates"
+    /// Settings › Fennec › Debug logging, in a nightly or development build only: extra details for development go to `debug.log`.
+    static let debugLogging = "debugLogging"
     /// The speaker's languages besides English, in the order added, and the dictation language (spec › Languages).
     static let languages = "languages", dictationLanguage = "dictationLanguage"
     /// Each other language's cloud models, once its voice test chose them: language code → model IDs.

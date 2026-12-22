@@ -67,6 +67,7 @@ struct SettingsView: View {
     /// Only a release updates itself, so only a release offers nightly builds.
     var updates = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
     @AppStorage(DefaultsKey.nightlyUpdates) private var nightly = false
+    @AppStorage(DefaultsKey.debugLogging) private var debugLogging = false
     @AppStorage(DefaultsKey.soundCues) private var soundCues = true
     @AppStorage(DefaultsKey.textSize) private var textSize = "M"
     @StateObject private var microphone = MicrophoneStatus()
@@ -151,6 +152,17 @@ struct SettingsView: View {
                             Toggle("Get nightly builds for testing", isOn: Binding(get: { nightly }, set: {
                                 nightly = $0; NotificationCenter.default.post(name: .updateChannelChanged, object: nil)
                             })).toggleStyle(.checkbox)
+                        }
+                    }
+                    if LibraryView.debugLogging {
+                        LabeledContent("Debugging") {
+                            HStack(spacing: 6) {
+                                // Turning it off deletes the log.
+                                Toggle("Debug logging", isOn: Binding(get: { debugLogging }, set: {
+                                    debugLogging = $0; if !$0 { try? FileManager.default.removeItem(at: dictation.store.debugLogURL) }
+                                })).toggleStyle(.checkbox)
+                                InfoButton("Writes extra details for Fennec’s development to debug.log in your data folder, such as the full prompt sent to the combining LLM. It holds what you dictated and the screen text Try again with context sends, so share it with care. Turning it off deletes the log.")
+                            }
                         }
                     }
                     LabeledContent("Your data") {

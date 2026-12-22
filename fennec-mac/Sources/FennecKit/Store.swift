@@ -426,6 +426,19 @@ public final class Store {
     }
     func now() -> String { ISO8601DateFormatter().string(from: Date()) }
 
+    /// Settings › Fennec › Debug logging (nightly and development builds); turning it off deletes the file.
+    public var debugLogURL: URL { root.appendingPathComponent("debug.log") }
+    /// `entry` goes at the end of `debug.log`, which starts over past 10 MB.
+    public func debugLog(_ entry: String) {
+        let url = debugLogURL, files = FileManager.default
+        let size = ((try? files.attributesOfItem(atPath: url.path))?[.size] as? Int) ?? 0
+        if size > 10_000_000 || !files.fileExists(atPath: url.path) { files.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? handle.close() }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: Data("\(now()) \(entry)\n\n".utf8))
+    }
+
     // Paths are relative to Application Support, including after backup/restore.
     public func url(for path: String) throws -> URL {
         let url = root.appendingPathComponent(path).standardizedFileURL

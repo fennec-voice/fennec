@@ -849,6 +849,10 @@ final class Dictation: ObservableObject {
     }
     /// One combining request: with the maker's `directKey`, otherwise through OpenRouter, within the app's one limit.
     private func send(method: String, instructions: String, input: String, directKey: String?, withContext: Bool = false) async throws -> Inference {
+        // Screen context included: Debug logging is the one place it is written (spec › Context).
+        if defaults.bool(forKey: DefaultsKey.debugLogging) {
+            store.debugLog("Combining request to \(method)\(withContext ? " with screen context" : "")\n--- Instructions\n\(instructions)\n--- Input\n\(input)")
+        }
         if let combiningOverride { combineRoute = nil; return try await combiningOverride(method, instructions, input) }
         combineRoute = Combiner.route(method: method, directKey: directKey)
         let key = try Keys.get("openrouter")

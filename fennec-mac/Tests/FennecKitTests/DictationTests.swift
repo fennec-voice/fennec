@@ -442,6 +442,7 @@ import Testing
 @Test @MainActor func onlyTryAgainWithContextSendsTheContextAndItIsNeverStored() async throws {
     let f = try fixture(); defer { f.cleanup() }
     let secret = "Synthetic screen text 4417"
+    f.defaults.set(true, forKey: DefaultsKey.debugLogging)
     var requests: [(instructions: String, input: String)] = []
     f.app.combiningOverride = { _, instructions, input in
         requests.append((instructions, input))
@@ -474,6 +475,9 @@ import Testing
     #expect(sql(f.root, "SELECT c.with_context FROM finals f JOIN consolidations c ON c.id = f.consolidation_id") == ["1"])
     // Only the first request's raw response, which carried no context, has it.
     #expect(sql(f.root, "SELECT COUNT(*) FROM consolidations WHERE with_context = 1 AND (raw_response LIKE '%\(secret)%' OR text LIKE '%\(secret)%')") == ["0"])
+    // Debug logging is the one place the context is written.
+    let log = try String(contentsOf: f.app.store.debugLogURL, encoding: .utf8)
+    #expect(log.contains("with screen context") && log.contains(secret))
 }
 
 @Test @MainActor func consensusChosenOffersNoContextAndAFailedRetryOrEscKeepsTheReview() async throws {
@@ -577,4 +581,21 @@ import Testing
         _ = try f.store.addConsolidation(recordingID: take.id, inputs: [input], method: "openai", version: "v", result: Inference(text: "Hello", latency: 1, cost: 0.01), error: nil, withContext: withContext)
     }
     #expect(abs(try #require(try f.store.combiningCost(method: "openai")) - 0.02) < 1e-9)
+}
+
+@Test @MainActor func debugLoggingWritesTheCombiningPromptOnlyWhenOn() async throws {
+    let f = try fixture(); defer { f.cleanup() }
+    let log = f.root.appendingPathComponent("debug.log")
+    let (first, _) = try f.take(); f.app.reviewFromHistory(first)
+    try await wait { f.app.phase == .review }
+    f.app.cancel()
+    #expect(!FileManager.default.fileExists(atPath: log.path))
+
+    f.defaults.set(true, forKey: DefaultsKey.debugLogging)
+    let (take, _) = try f.take(); f.app.reviewFromHistory(take)
+    try await wait { f.app.phase == .review }
+    let text = try String(contentsOf: log, encoding: .utf8)
+    #expect(text.contains("--- Instructions\n\(try Prompts.load(Prompts.combiningVersion(defaults: f.defaults), root: f.root))"))
+    #expect(text.contains("--- Input\n{"))
+    f.app.cancel()
 }
