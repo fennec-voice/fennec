@@ -80,6 +80,8 @@ final class Dictation: ObservableObject {
     @Published var contextRetry = ContextRetry.unused
     private var contextToken = UUID()
     private var contextTask: Task<Void, Never>?
+    /// The window's text, read while Listening and added to `context` when it's there.
+    private var windowRead: Task<Void, Never>?
     var canTryWithContext: Bool { phase == .review && !approving && context != nil && asked != nil && !uncombined && contextRetry == .unused }
     /// Where Try again with context goes, for its ⓘ: "GPT-6 Luna through OpenRouter".
     var contextRoute: String? {
@@ -576,6 +578,12 @@ final class Dictation: ObservableObject {
             let destination = await PasteTarget.capture()
             guard captureToken == token, phase == .starting else { return }
             target = destination; context = destination.context; contextRetry = .unused
+            windowRead?.cancel()
+            windowRead = Task {
+                let text = await destination.readWindowText()
+                guard !Task.isCancelled, context != nil else { return }
+                context?.windowText = text
+            }
             showPanel?(target.screenFrame)
             beginCapture()
         }
@@ -1054,7 +1062,7 @@ final class Dictation: ObservableObject {
     }
     func dismiss() {
         hidePanel?(); target.restoreFocus(); phase = .idle; recording = nil; consolidationID = nil; highlighted = nil; problem = nil; pipelineID = UUID()
-        target.context = nil; context = nil; asked = nil; contextRetry = .unused; contextToken = UUID(); contextTask?.cancel()
+        target.context = nil; context = nil; asked = nil; contextRetry = .unused; contextToken = UUID(); contextTask?.cancel(); windowRead?.cancel()
         hearing = nil; notHeardAgain = nil
     }
     private func fail(_ reason: String) {

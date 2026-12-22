@@ -439,6 +439,21 @@ import Testing
     #expect(json.contains("\"after_cursor\"") && !json.contains("before_cursor") && !json.contains("selection"))
 }
 
+@Test func windowTextIsTakenOutwardFromTheFocusedFieldWithinItsLimit() {
+    let line = String(repeating: "x", count: 2_998)
+    // Twelve 3,000-character pieces (each with its newline) leave room for four: the two on each side of the field.
+    let pieces = "abcdefghijkl".map { "\($0)" + line }
+    let kept = ScreenContext.nearest(pieces, focus: 6)!.split(separator: "\n").map { $0.prefix(1) }
+    #expect(kept == ["e", "f", "g", "h"])
+    // Without the field, the end of the window, nearest a chat's composer.
+    #expect(ScreenContext.nearest(pieces, focus: nil)!.split(separator: "\n").map { $0.prefix(1) } == ["i", "j", "k", "l"])
+    // A piece is cut to its own limit; nothing visible gives nothing.
+    #expect(ScreenContext.nearest([String(repeating: "word ", count: 2_000)], focus: 0)!.count <= ScreenContext.windowLimits.piece)
+    #expect(ScreenContext.nearest([], focus: nil) == nil && ScreenContext.nearest([" "], focus: 0) == nil)
+    let json = String(decoding: try! JSONEncoder().encode(ScreenContext(app: "Signal", windowText: "Are you coming?")), as: UTF8.self)
+    #expect(json.contains("\"window_text\":\"Are you coming?\""))
+}
+
 @Test @MainActor func onlyTryAgainWithContextSendsTheContextAndItIsNeverStored() async throws {
     let f = try fixture(); defer { f.cleanup() }
     let secret = "Synthetic screen text 4417"

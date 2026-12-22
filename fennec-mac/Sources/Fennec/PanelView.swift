@@ -257,6 +257,10 @@ struct PanelView: View {
                 ForEach(Array(contextLines(context).enumerated()), id: \.offset) { _, line in
                     Text(line.0).font(.system(size: 13, weight: .semibold)) + Text(" " + line.1)
                 }
+                if let text = context.windowText {
+                    Text("In the window").font(.system(size: 13, weight: .semibold))
+                    ScrollView { Text(text).frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 160)
+                }
             }
         }
         Group {
